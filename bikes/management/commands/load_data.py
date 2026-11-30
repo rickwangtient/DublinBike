@@ -7,15 +7,15 @@ from django.contrib.gis.geos import GEOSGeometry, MultiPolygon
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from bikes.models import CycleLane, Park, Station
+from bikes.models import BusRoute, BusStop, CycleLane, Park, Station
 
 DATA_DIR = Path(settings.BASE_DIR) / 'data'
 
 
-def read_features(name):
+def read_features(name, script='python scripts/fetch_data.py'):
     path = DATA_DIR / name
     if not path.exists():
-        raise CommandError(f'data/{name} not found. Run: python scripts/fetch_data.py')
+        raise CommandError(f'data/{name} not found. Run: {script}')
     return json.loads(path.read_text())['features']
 
 
@@ -24,13 +24,15 @@ def to_geometry(feature):
 
 
 class Command(BaseCommand):
-    help = 'Load stations, cycle lanes and parks from the GeoJSON files in data/'
+    help = 'Load stations, cycle lanes, parks, bus routes and bus stops from data/'
 
     @transaction.atomic
     def handle(self, *args, **options):
         self.load_stations()
         self.load_lanes()
         self.load_parks()
+        self.load_bus_stops()
+        self.load_bus_routes()
 
     def load_stations(self):
         # update_or_create keeps station rows, so saved favourites are not deleted
@@ -79,3 +81,34 @@ class Command(BaseCommand):
             parks.append(Park(name=f['properties']['name'][:100], area=area))
         Park.objects.bulk_create(parks)
         self.stdout.write(self.style.SUCCESS(f'Parks: {len(parks)} loaded'))
+
+    def load_bus_stops(self):
+        # Part 2. Replace the rows so a new download does not leave old stops behind.
+        BusStop.objects.all().delete()
+        stops = [
+            BusStop(
+                stop_id=f['properties']['stop_id'][:50],
+                name=f['properties']['name'][:200],
+                location=to_geometry(f),
+            )
+            for f in read_features('bus_stops.geojson', 'python scripts/fetch_buses.py')
+            if f['geometry']['type'] == 'Point'
+        ]
+        BusStop.objects.bulk_create(stops)
+        self.stdout.write(self.style.SUCCESS(f'Bus stops: {len(stops)} loaded'))
+
+    def load_bus_routes(self):
+        # Part 2. One line per route. Replaced on each load, same as cycle lanes.
+        BusRoute.objects.all().delete()
+        routes = [
+            BusRoute(
+                route_id=f['properties']['route_id'][:50],
+                short_name=f['properties']['short_name'][:20],
+                name=f['properties']['name'][:200],
+                path=to_geometry(f),
+            )
+            for f in read_features('bus_routes.geojson', 'python scripts/fetch_buses.py')
+            if f['geometry']['type'] == 'LineString'
+        ]
+        BusRoute.objects.bulk_create(routes)
+        self.stdout.write(self.style.SUCCESS(f'Bus routes: {len(routes)} loaded'))

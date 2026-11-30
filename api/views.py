@@ -7,8 +7,10 @@ from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from bikes.models import CycleLane, FavouriteStation, Park, Station
+from bikes.models import BusRoute, BusStop, CycleLane, FavouriteStation, Park, Station
 from .serializers import (
+    BusRouteSerializer,
+    BusStopSerializer,
     CycleLaneSerializer,
     FavouriteStationSerializer,
     ParkSerializer,
@@ -115,6 +117,46 @@ class CycleLaneViewSet(viewsets.ReadOnlyModelViewSet):
 class ParkViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Park.objects.all()
     serializer_class = ParkSerializer
+    pagination_class = None
+
+
+class BusRouteViewSet(viewsets.ReadOnlyModelViewSet):
+    """Part 2. Bus routes as GeoJSON lines. near finds lines close to a click."""
+
+    queryset = BusRoute.objects.all()
+    serializer_class = BusRouteSerializer
+    pagination_class = None
+
+    @action(detail=False, methods=['get'])
+    def near(self, request):
+        lat = request.query_params.get('lat')
+        lng = request.query_params.get('lng')
+        if not lat or not lng:
+            return Response(
+                {'error': 'lat and lng parameters are required'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            point = Point(float(lng), float(lat), srid=4326)
+            distance_km = float(request.query_params.get('distance', 0.5))
+            routes = BusRoute.objects.filter(
+                path__distance_lte=(point, D(km=distance_km))
+            ).annotate(
+                distance=Distance('path', point)
+            ).order_by('distance')
+            return Response(self.get_serializer(routes, many=True).data)
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'Invalid coordinates or distance'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+
+class BusStopViewSet(viewsets.ReadOnlyModelViewSet):
+    """Part 2. Every Dublin Bus stop as a GeoJSON point."""
+
+    queryset = BusStop.objects.all()
+    serializer_class = BusStopSerializer
     pagination_class = None
 
 

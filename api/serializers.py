@@ -2,7 +2,7 @@
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
 
-from bikes.models import CycleLane, FavouriteStation, Park, Station
+from bikes.models import BusRoute, BusStop, CycleLane, FavouriteStation, Park, Station
 
 
 class StationSerializer(GeoFeatureModelSerializer):
@@ -35,6 +35,32 @@ class ParkSerializer(GeoFeatureModelSerializer):
         model = Park
         geo_field = 'area'
         fields = ['id', 'name']
+
+
+class BusRouteSerializer(GeoFeatureModelSerializer):
+    """Part 2. One bus route line."""
+
+    distance_m = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BusRoute
+        geo_field = 'path'
+        fields = ['id', 'route_id', 'short_name', 'name', 'distance_m']
+
+    def get_distance_m(self, obj):
+        distance = getattr(obj, 'distance', None)
+        if distance is None:
+            return None
+        return round(distance.m)
+
+
+class BusStopSerializer(GeoFeatureModelSerializer):
+    """Part 2. One bus stop point."""
+
+    class Meta:
+        model = BusStop
+        geo_field = 'location'
+        fields = ['id', 'stop_id', 'name']
 
 
 class FavouriteStationSerializer(serializers.ModelSerializer):

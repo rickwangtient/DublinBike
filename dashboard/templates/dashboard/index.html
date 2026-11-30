@@ -9,6 +9,35 @@
     .legend-box { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: middle; }
     #search-status { min-height: 1.25rem; }
     .favourite-item { font-size: 0.9rem; }
+    .route-suggestions {
+        position: absolute; z-index: 20; left: 0; right: 0; margin-top: 4px;
+        background: #fff; border: 1px solid #dee2e6; border-radius: 6px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); max-height: 220px; overflow: auto;
+    }
+    .route-suggestions button {
+        display: block; width: 100%; text-align: left; border: 0; background: transparent;
+        padding: 0.4rem 0.65rem;
+    }
+    .route-suggestions button:hover,
+    .route-suggestions button[aria-selected="true"] { background: #e8f5e9; }
+    .route-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .route-chip {
+        display: inline-flex; align-items: center; gap: 0.2rem;
+        background: #37474f; color: #fff; border-radius: 999px;
+        padding: 0.1rem 0.35rem 0.1rem 0.6rem; font-size: 0.85rem;
+    }
+    .route-chip button { border: 0; background: transparent; color: #fff; line-height: 1; padding: 0 0.2rem; }
+    .bus-stop-cluster {
+        background: #37474f;
+        color: #fff;
+        border: 2px solid #fff;
+        border-radius: 50%;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 600;
+        line-height: 28px;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
 </style>
 {% endblock %}
 
@@ -22,9 +51,11 @@
                     <h2 class="h5 card-title">Overview</h2>
                     <p class="mb-1">Stations: <strong>{{ total_stations }}</strong></p>
                     <p class="mb-1">Cycle lane segments: <strong>{{ total_lanes }}</strong></p>
-                    <p class="mb-0">Parks: <strong>{{ total_parks }}</strong></p>
-                </div>
-            </div>
+                    <p class="mb-1">Parks: <strong>{{ total_parks }}</strong></p>
+                    <p class="mb-1">Bus routes: <strong>{{ total_bus_routes }}</strong></p>
+                    <p class="mb-0">Bus stops: <strong>{{ total_bus_stops }}</strong></p>
+                        </div>
+                    </div>
 
             <div class="card mb-3">
                 <div class="card-body">
@@ -44,8 +75,8 @@
                     </div>
                     <p id="search-status" class="small mt-2 mb-0" role="status"></p>
                     <ul id="search-results" class="small mt-2 mb-0 ps-3"></ul>
-                </div>
-            </div>
+                        </div>
+                    </div>
 
             <div class="card mb-3">
                 <div class="card-body">
@@ -66,6 +97,19 @@
                 </div>
             </div>
 
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h2 class="h5 card-title">Bus routes</h2>
+                    <p id="route-filter-status" class="small text-muted mb-2">Showing every route. Add a number to focus on a few.</p>
+                    <label class="visually-hidden" for="route-filter-search">Add a bus route</label>
+                    <div class="position-relative">
+                        <input class="form-control form-control-sm" id="route-filter-search" placeholder="Add a route, such as 15A" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="route-suggestions" aria-autocomplete="list">
+                        <div id="route-suggestions" class="route-suggestions" role="listbox" hidden></div>
+                    </div>
+                    <div id="route-chips" class="route-chips mt-2"></div>
+                </div>
+            </div>
+
             <div class="card">
                 <div class="card-body">
                     <h2 class="h5 card-title">Layers</h2>
@@ -77,9 +121,17 @@
                         <input class="form-check-input" type="checkbox" id="show-lanes" checked>
                         <label class="form-check-label" for="show-lanes">Cycle lanes</label>
                     </div>
-                    <div class="form-check mb-3">
+                    <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="show-parks" checked>
                         <label class="form-check-label" for="show-parks">Parks</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" id="show-bus-routes" checked>
+                        <label class="form-check-label" for="show-bus-routes">Bus routes</label>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="show-bus-stops" checked>
+                        <label class="form-check-label" for="show-bus-stops">Bus stops</label>
                     </div>
                     <h3 class="h6">Legend</h3>
                     <div><span class="legend-dot" style="background:#2e7d32"></span>5+ bikes free</div>
@@ -88,19 +140,23 @@
                     <div><span class="legend-dot" style="background:#6a1b9a"></span>Search result</div>
                     <div><span class="legend-line" style="background:#1565c0"></span>Cycle lane</div>
                     <div><span class="legend-line" style="background:#ef6c00"></span>Lane through park</div>
+                    <div><span class="legend-line" style="background:#b71c1c"></span>Bus route</div>
+                    <div><span class="legend-dot" style="background:#37474f"></span>Bus stop</div>
                     <div><span class="legend-box" style="background:#66bb6a"></span>Park</div>
                 </div>
             </div>
         </div>
 
         <div class="col-lg-9">
-            <div id="map" role="region" aria-label="Map of Dublin bike stations, cycle lanes and parks"></div>
+            <div id="map" role="region" aria-label="Map of Dublin bike stations, cycle lanes, parks, bus routes and bus stops"></div>
+            </div>
         </div>
     </div>
-</div>
 {% endblock %}
 
 {% block scripts %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
     const map = L.map('map').setView([53.3475, -6.2650], 14);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -150,6 +206,35 @@
             layer.bindPopup(`<strong>${escapeHtml(p.name)}</strong><br>Type: ${escapeHtml(p.lane_type)}`);
         }
     });
+    const busRoutesLayer = L.geoJSON(null, {
+        style: { color: '#b71c1c', weight: 3, opacity: 0.75 },
+        onEachFeature: (feature, layer) => {
+            const p = feature.properties;
+            layer.bindPopup(`<strong>${escapeHtml(p.short_name)}</strong><br>${escapeHtml(p.name)}`);
+        }
+    });
+    // Part 2. Zoomed out, nearby stops become one numbered group.
+    // Zoomed in, the group splits into the individual stops.
+    const busStopMarkers = L.geoJSON(null, {
+        pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+            radius: 4, color: '#ffffff', weight: 1,
+            fillColor: '#37474f', fillOpacity: 0.9
+        }),
+        onEachFeature: (feature, layer) => {
+            layer.bindPopup(`<strong>${escapeHtml(feature.properties.name)}</strong><br>Bus stop`);
+        }
+    });
+    const busStopsLayer = L.markerClusterGroup({
+        showCoverageOnHover: false,
+        spiderfyOnMaxZoom: true,
+        disableClusteringAtZoom: 16,
+        maxClusterRadius: 55,
+        iconCreateFunction: (cluster) => L.divIcon({
+            html: `<span>${cluster.getChildCount()}</span>`,
+            className: 'bus-stop-cluster',
+            iconSize: [32, 32]
+        })
+    });
     const stationsLayer = L.geoJSON(null, {
         pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
             radius: 7, color: '#ffffff', weight: 1.5,
@@ -172,7 +257,9 @@
     });
 
     parksLayer.addTo(map);
+    busRoutesLayer.addTo(map);
     lanesLayer.addTo(map);
+    busStopsLayer.addTo(map);
     resultLanes.addTo(map);
     stationsLayer.addTo(map);
     resultStations.addTo(map);
@@ -229,18 +316,22 @@
         searchCircle.setLatLng([lat, lng]);
         searchCircle.setRadius(Number(km) * 1000);
         searchCircle.addTo(map);
-        const data = await fetchJson(`/api/stations/nearby/?lat=${lat}&lng=${lng}&distance=${km}&min_bikes=${minBikes()}`);
+        const [data, routes] = await Promise.all([
+            fetchJson(`/api/stations/nearby/?lat=${lat}&lng=${lng}&distance=${km}&min_bikes=${minBikes()}`),
+            fetchJson(`/api/bus-routes/near/?lat=${lat}&lng=${lng}&distance=${km}`)
+        ]);
         resultStations.addData(data);
         resultStations.bringToFront();
         showStationList(data.features);
-        setStatus(`${data.features.length} stations within ${km} km.`);
+        const routeNames = routes.features.slice(0, 8).map((feature) => feature.properties.short_name).join(', ');
+        setStatus(`${data.features.length} stations and ${routes.features.length} bus routes within ${km} km. ${routeNames}`);
     }
 
     async function searchPark() {
         const parkId = document.getElementById('park-select').value;
         if (!parkId) {
             setStatus('Choose a park first.');
-            return;
+                        return;
         }
         clearSearch();
         document.getElementById('park-select').value = parkId;
@@ -357,7 +448,7 @@
     map.on('click', async (event) => {
         try {
             await searchNearby(event.latlng.lat, event.latlng.lng);
-        } catch (error) {
+            } catch (error) {
             setStatus(error.message);
         }
     });
@@ -389,9 +480,152 @@
             resultStations.bringToFront();
         });
     }
+    const routeChoices = [];
+    const selectedRoutes = new Set();
+    let suggestionIndex = -1;
+
+    function applyRouteFilter() {
+        const visible = [];
+        busRoutesLayer.eachLayer((layer) => {
+            const show = selectedRoutes.size === 0 || selectedRoutes.has(layer.feature.properties.short_name);
+            layer.setStyle({ color: '#b71c1c', opacity: show ? 0.9 : 0, weight: show ? 4 : 0 });
+            const path = layer.getElement();
+            if (path) path.style.pointerEvents = show ? 'auto' : 'none';
+            if (show && selectedRoutes.size) visible.push(layer);
+        });
+        const status = document.getElementById('route-filter-status');
+        if (selectedRoutes.size === 0) {
+            status.textContent = 'Showing every route. Add a number to focus on a few.';
+        } else {
+            status.textContent = `Showing ${[...selectedRoutes].join(', ')}.`;
+        }
+        if (visible.length) {
+            map.fitBounds(L.featureGroup(visible).getBounds(), { padding: [30, 30] });
+        }
+    }
+
+    function renderRouteChips() {
+        const chips = document.getElementById('route-chips');
+        chips.replaceChildren();
+        selectedRoutes.forEach((number) => {
+            const chip = document.createElement('span');
+            chip.className = 'route-chip';
+            chip.textContent = number;
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.setAttribute('aria-label', `Remove route ${number}`);
+            remove.textContent = '×';
+            remove.addEventListener('click', () => {
+                selectedRoutes.delete(number);
+                renderRouteChips();
+                renderRouteSuggestions();
+                applyRouteFilter();
+            });
+            chip.appendChild(remove);
+            chips.appendChild(chip);
+        });
+    }
+
+    function routeMatches() {
+        const query = document.getElementById('route-filter-search').value.trim().toLowerCase();
+        if (!query) return [];
+        return routeChoices
+            .filter((choice) => !selectedRoutes.has(choice.number))
+            .filter((choice) => choice.number.toLowerCase().includes(query) || choice.name.toLowerCase().includes(query))
+            .sort((a, b) => {
+                const aStart = a.number.toLowerCase().startsWith(query) ? 0 : 1;
+                const bStart = b.number.toLowerCase().startsWith(query) ? 0 : 1;
+                return aStart - bStart || a.number.localeCompare(b.number, undefined, { numeric: true });
+            })
+            .slice(0, 8);
+    }
+
+    function renderRouteSuggestions() {
+        const box = document.getElementById('route-suggestions');
+        const input = document.getElementById('route-filter-search');
+        const matches = routeMatches();
+        box.replaceChildren();
+        suggestionIndex = -1;
+        if (!matches.length) {
+            box.hidden = true;
+            input.setAttribute('aria-expanded', 'false');
+            return;
+        }
+        matches.forEach((choice) => {
+            const option = document.createElement('button');
+            option.type = 'button';
+            option.setAttribute('role', 'option');
+            option.innerHTML = `<strong>${escapeHtml(choice.number)}</strong> <span class="text-muted">${escapeHtml(choice.name)}</span>`;
+            option.addEventListener('mousedown', (event) => {
+                event.preventDefault();
+                addRoute(choice.number);
+            });
+            box.appendChild(option);
+        });
+        box.hidden = false;
+        input.setAttribute('aria-expanded', 'true');
+    }
+
+    function addRoute(number) {
+        selectedRoutes.add(number);
+        document.getElementById('route-filter-search').value = '';
+        renderRouteChips();
+        renderRouteSuggestions();
+        applyRouteFilter();
+    }
+
+    function moveSuggestion(step) {
+        const options = [...document.querySelectorAll('#route-suggestions button')];
+        if (!options.length) return;
+        suggestionIndex = (suggestionIndex + step + options.length) % options.length;
+        options.forEach((option, index) => option.setAttribute('aria-selected', index === suggestionIndex ? 'true' : 'false'));
+        options[suggestionIndex].scrollIntoView({ block: 'nearest' });
+    }
+
+    function buildRouteFilter(features) {
+        const seen = new Set();
+        features.forEach((feature) => {
+            const number = feature.properties.short_name;
+            if (seen.has(number)) return;
+            seen.add(number);
+            routeChoices.push({ number, name: feature.properties.name });
+        });
+        routeChoices.sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }));
+    }
+
+    const routeSearch = document.getElementById('route-filter-search');
+    routeSearch.addEventListener('input', renderRouteSuggestions);
+    routeSearch.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowDown') {
+            event.preventDefault();
+            moveSuggestion(1);
+        } else if (event.key === 'ArrowUp') {
+            event.preventDefault();
+            moveSuggestion(-1);
+        } else if (event.key === 'Enter') {
+            const options = [...document.querySelectorAll('#route-suggestions button')];
+            const choice = options[suggestionIndex] || options[0];
+            if (choice) {
+                event.preventDefault();
+                addRoute(choice.querySelector('strong').textContent);
+            }
+        } else if (event.key === 'Escape') {
+            document.getElementById('route-suggestions').hidden = true;
+            routeSearch.setAttribute('aria-expanded', 'false');
+        }
+    });
+    document.addEventListener('click', (event) => {
+        if (!event.target.closest('.position-relative')) {
+            document.getElementById('route-suggestions').hidden = true;
+            routeSearch.setAttribute('aria-expanded', 'false');
+        }
+    });
+
     toggle('show-stations', stationsLayer);
     toggle('show-lanes', lanesLayer);
     toggle('show-parks', parksLayer);
+    toggle('show-bus-routes', busRoutesLayer);
+    toggle('show-bus-stops', busStopsLayer);
 
     Promise.all([
         fetchJson('/api/parks/').then((data) => {
@@ -402,8 +636,16 @@
                 .forEach((feature) => select.add(new Option(feature.properties.name, feature.id)));
         }),
         fetchJson('/api/lanes/').then((data) => lanesLayer.addData(data)),
+        fetchJson('/api/bus-routes/').then((data) => {
+            busRoutesLayer.addData(data);
+            buildRouteFilter(data.features);
+        }),
+        fetchJson('/api/bus-stops/').then((data) => {
+            busStopMarkers.addData(data);
+            busStopsLayer.addLayer(busStopMarkers);
+        }),
         loadStations(),
         loadFavourites()
     ]).catch((error) => setStatus(error.message));
-</script>
+    </script>
 {% endblock %}

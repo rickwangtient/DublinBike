@@ -59,3 +59,32 @@ class FavouriteStation(models.Model):
 
     def __str__(self):
         return f"{self.nickname} ({self.station.name})"
+
+
+class BusRoute(models.Model):
+    """Part 2. One Dublin Bus route, drawn as a line. Same idea as a cycle lane."""
+
+    route_id = models.CharField(max_length=50, unique=True)
+    short_name = models.CharField(max_length=20)
+    name = models.CharField(max_length=200)
+    path = models.LineStringField(srid=4326)
+
+    class Meta:
+        ordering = ['short_name', 'name']
+
+    def __str__(self):
+        return f"{self.short_name} {self.name}"
+
+
+class BusStop(models.Model):
+    """Part 2. One bus stop, drawn as a point. Same idea as a bike station."""
+
+    stop_id = models.CharField(max_length=50, unique=True)
+    name = models.CharField(max_length=200)
+    location = models.PointField(srid=4326)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
