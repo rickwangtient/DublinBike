@@ -88,3 +88,19 @@ class BusStop(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class BusVehicle(models.Model):
+    """Part 2. Latest position of one Dublin Bus, from the NTA feed."""
+
+    vehicle_id = models.CharField(max_length=64, unique=True)
+    short_name = models.CharField(max_length=20, blank=True)
+    location = models.PointField(srid=4326)
+    recorded_at = models.DateTimeField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['short_name', 'vehicle_id']
+
+    def __str__(self):
+        return f"{self.short_name} {self.vehicle_id}"

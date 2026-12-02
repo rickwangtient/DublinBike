@@ -1,21 +1,32 @@
 # Based on Week 6 lab (api/views.py). nearby is the Week 6 proximity search.
+import os
+from datetime import datetime, timedelta, timezone as dt_timezone
+
+import requests
 from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.geos import Point
 from django.contrib.gis.measure import D
+from django.db.models import Max
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from bikes.models import BusRoute, BusStop, CycleLane, FavouriteStation, Park, Station
+from bikes.models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station
 from .serializers import (
     BusRouteSerializer,
     BusStopSerializer,
+    BusVehicleSerializer,
     CycleLaneSerializer,
     FavouriteStationSerializer,
     ParkSerializer,
     StationSerializer,
 )
+
+# Greater Dublin. The NTA feed also includes buses outside this box.
+DUBLIN_SOUTH, DUBLIN_WEST, DUBLIN_NORTH, DUBLIN_EAST = 53.20, -6.55, 53.63, -6.05
+VEHICLE_URL = 'https://api.nationaltransport.ie/gtfsr/v2/Vehicles?format=json'
 
 
 def parse_park(request):
@@ -158,6 +169,97 @@ class BusStopViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = BusStop.objects.all()
     serializer_class = BusStopSerializer
     pagination_class = None
+
+
+def route_number(route_id):
+    """NTA route ids look like 1_15A_c_a. The number is the second piece."""
+    if not route_id:
+        return ''
+    parts = str(route_id).split('_')
+    return parts[1] if len(parts) > 1 else parts[0]
+
+
+def refresh_vehicles():
+    """Download live buses at most once a minute. The NTA allows one call per key per minute."""
+    latest = BusVehicle.objects.aggregate(latest=Max('updated_at'))['latest']
+    if latest and timezone.now() - latest < timedelta(seconds=60):
+        return
+    key = os.environ.get('NTA_API_KEY', '')
+    if not key:
+        return
+    response = requests.get(VEHICLE_URL, headers={'x-api-key': key}, timeout=20)
+    response.raise_for_status()
+    entities = response.json().get('entity', [])
+    if entities and not any((entity.get('vehicle') or {}).get('trip') for entity in entities):
+        return
+    known = set(BusRoute.objects.values_list('short_name', flat=True))
+    seen = []
+    for entity in entities:
+        vehicle = entity.get('vehicle') or {}
+        position = vehicle.get('position') or {}
+        lat, lon = position.get('latitude'), position.get('longitude')
+        if lat is None or lon is None:
+            continue
+        if not (DUBLIN_SOUTH <= lat <= DUBLIN_NORTH and DUBLIN_WEST <= lon <= DUBLIN_EAST):
+            continue
+        trip = vehicle.get('trip') or {}
+        number = route_number(trip.get('routeId') or trip.get('route_id'))
+        if number not in known:
+            continue
+        vehicle_id = str(entity.get('id') or '')
+        if not vehicle_id:
+            continue
+        stamp = vehicle.get('timestamp')
+        recorded = datetime.fromtimestamp(int(stamp), tz=dt_timezone.utc) if stamp else timezone.now()
+        BusVehicle.objects.update_or_create(
+            vehicle_id=vehicle_id,
+            defaults={
+                'short_name': number[:20],
+                'location': Point(float(lon), float(lat), srid=4326),
+                'recorded_at': recorded,
+            },
+        )
+        seen.append(vehicle_id)
+    BusVehicle.objects.exclude(vehicle_id__in=seen).delete()
+
+
+class BusVehicleViewSet(viewsets.ReadOnlyModelViewSet):
+    """Part 2. Live Dublin Bus positions. nearby is buses within distance km of a click."""
+
+    queryset = BusVehicle.objects.all()
+    serializer_class = BusVehicleSerializer
+    pagination_class = None
+
+    def get_queryset(self):
+        try:
+            refresh_vehicles()
+        except requests.RequestException:
+            pass
+        return BusVehicle.objects.all()
+
+    @action(detail=False, methods=['get'])
+    def nearby(self, request):
+        lat = request.query_params.get('lat')
+        lng = request.query_params.get('lng')
+        if not lat or not lng:
+            return Response(
+                {'error': 'lat and lng parameters are required'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            point = Point(float(lng), float(lat), srid=4326)
+            distance_km = float(request.query_params.get('distance', 0.5))
+            buses = self.get_queryset().filter(
+                location__distance_lte=(point, D(km=distance_km))
+            ).annotate(
+                distance=Distance('location', point)
+            ).order_by('distance')
+            return Response(self.get_serializer(buses, many=True).data)
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'Invalid coordinates or distance'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
 
 class FavouriteStationViewSet(viewsets.ModelViewSet):

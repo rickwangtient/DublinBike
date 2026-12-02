@@ -129,9 +129,13 @@
                         <input class="form-check-input" type="checkbox" id="show-bus-routes" checked>
                         <label class="form-check-label" for="show-bus-routes">Bus routes</label>
                     </div>
-                    <div class="form-check mb-3">
+                    <div class="form-check">
                         <input class="form-check-input" type="checkbox" id="show-bus-stops" checked>
                         <label class="form-check-label" for="show-bus-stops">Bus stops</label>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="show-live-buses" checked>
+                        <label class="form-check-label" for="show-live-buses">Live buses</label>
                     </div>
                     <h3 class="h6">Legend</h3>
                     <div><span class="legend-dot" style="background:#2e7d32"></span>5+ bikes free</div>
@@ -142,6 +146,7 @@
                     <div><span class="legend-line" style="background:#ef6c00"></span>Lane through park</div>
                     <div><span class="legend-line" style="background:#b71c1c"></span>Bus route</div>
                     <div><span class="legend-dot" style="background:#37474f"></span>Bus stop</div>
+                    <div><span class="legend-dot" style="background:#0d47a1"></span>Live bus</div>
                     <div><span class="legend-box" style="background:#66bb6a"></span>Park</div>
                 </div>
             </div>
@@ -224,6 +229,16 @@
             layer.bindPopup(`<strong>${escapeHtml(feature.properties.name)}</strong><br>Bus stop`);
         }
     });
+    const liveBusesLayer = L.geoJSON(null, {
+        pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+            radius: 7, color: '#ffffff', weight: 2,
+            fillColor: '#0d47a1', fillOpacity: 0.95
+        }),
+        onEachFeature: (feature, layer) => {
+            const number = feature.properties.short_name || 'Bus';
+            layer.bindPopup(`<strong>${escapeHtml(number)}</strong><br>Live bus`);
+        }
+    });
     const busStopsLayer = L.markerClusterGroup({
         showCoverageOnHover: false,
         spiderfyOnMaxZoom: true,
@@ -260,6 +275,7 @@
     busRoutesLayer.addTo(map);
     lanesLayer.addTo(map);
     busStopsLayer.addTo(map);
+    liveBusesLayer.addTo(map);
     resultLanes.addTo(map);
     stationsLayer.addTo(map);
     resultStations.addTo(map);
@@ -316,15 +332,16 @@
         searchCircle.setLatLng([lat, lng]);
         searchCircle.setRadius(Number(km) * 1000);
         searchCircle.addTo(map);
-        const [data, routes] = await Promise.all([
+        const [data, routes, buses] = await Promise.all([
             fetchJson(`/api/stations/nearby/?lat=${lat}&lng=${lng}&distance=${km}&min_bikes=${minBikes()}`),
-            fetchJson(`/api/bus-routes/near/?lat=${lat}&lng=${lng}&distance=${km}`)
+            fetchJson(`/api/bus-routes/near/?lat=${lat}&lng=${lng}&distance=${km}`),
+            fetchJson(`/api/bus-vehicles/nearby/?lat=${lat}&lng=${lng}&distance=${km}`).catch(() => ({ features: [] }))
         ]);
         resultStations.addData(data);
         resultStations.bringToFront();
         showStationList(data.features);
         const routeNames = routes.features.slice(0, 8).map((feature) => feature.properties.short_name).join(', ');
-        setStatus(`${data.features.length} stations and ${routes.features.length} bus routes within ${km} km. ${routeNames}`);
+        setStatus(`${data.features.length} stations, ${routes.features.length} bus routes, ${buses.features.length} live buses within ${km} km. ${routeNames}`);
     }
 
     async function searchPark() {
@@ -626,6 +643,16 @@
     toggle('show-parks', parksLayer);
     toggle('show-bus-routes', busRoutesLayer);
     toggle('show-bus-stops', busStopsLayer);
+    toggle('show-live-buses', liveBusesLayer);
+
+    async function loadLiveBuses() {
+        const data = await fetchJson('/api/bus-vehicles/');
+        liveBusesLayer.clearLayers();
+        liveBusesLayer.addData(data);
+    }
+    setInterval(() => {
+        loadLiveBuses().catch(() => {});
+    }, 60000);
 
     Promise.all([
         fetchJson('/api/parks/').then((data) => {
@@ -644,6 +671,7 @@
             busStopMarkers.addData(data);
             busStopsLayer.addLayer(busStopMarkers);
         }),
+        loadLiveBuses(),
         loadStations(),
         loadFavourites()
     ]).catch((error) => setStatus(error.message));

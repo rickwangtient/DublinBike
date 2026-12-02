@@ -5,6 +5,7 @@ from rest_framework.routers import DefaultRouter
 from .views import (
     BusRouteViewSet,
     BusStopViewSet,
+    BusVehicleViewSet,
     CycleLaneViewSet,
     FavouriteStationViewSet,
     ParkViewSet,
@@ -17,6 +18,7 @@ router.register(r'lanes', CycleLaneViewSet)
 router.register(r'parks', ParkViewSet)
 router.register(r'bus-routes', BusRouteViewSet)
 router.register(r'bus-stops', BusStopViewSet)
+router.register(r'bus-vehicles', BusVehicleViewSet)
 router.register(r'favourites', FavouriteStationViewSet)
 
 urlpatterns = [

@@ -91,6 +91,14 @@ def main():
         deleted = session.delete(f'{BASE}/api/favourites/{favourite_id}/', timeout=20)
         check('delete favourite', deleted.status_code == 204, f'HTTP {deleted.status_code}')
 
+    status, data, count = features('/api/bus-vehicles/')
+    check('live buses GeoJSON', status == 200 and data.get('type') == 'FeatureCollection', f'{count} buses')
+    if count:
+        props = data['features'][0]['properties']
+        check('live bus fields', 'short_name' in props and 'vehicle_id' in props)
+    status, body = get_json('/api/bus-vehicles/nearby/')
+    check('live buses need coordinates', status == 400 and 'lat' in body.get('error', ''))
+
     print('FAILED' if failed else 'All checks passed')
     return 1 if failed else 0
 
