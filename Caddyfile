@@ -1,0 +1,12 @@
+# Part 2. HTTPS in front of Django. SITE_ADDRESS is set on the Azure VM, for example 1.2.3.4.sslip.io.
+{$SITE_ADDRESS} {
+	encode gzip
+	handle /static/* {
+		uri strip_prefix /static
+		root * /srv/static
+		file_server
+	}
+	handle {
+		reverse_proxy web:8000
+	}
+}

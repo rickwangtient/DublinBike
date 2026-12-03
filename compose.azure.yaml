@@ -1,0 +1,35 @@
+# Part 2. Use with the main file on the Azure VM only:
+#   docker compose -f compose.yaml -f compose.azure.yaml up -d --build db web caddy
+# pgAdmin is not started. Postgres and Django are not published to the internet.
+services:
+  web:
+    ports: !reset []
+    command: sh -c "python manage.py collectstatic --noinput && gunicorn dublin_bike.wsgi:application --bind 0.0.0.0:8000 --workers 2"
+    environment:
+      DEBUG: "False"
+      DJANGO_DEBUG: "False"
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+      CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS}
+
+  pgadmin:
+    ports: !reset []
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./staticfiles:/srv/static:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  caddy_data:
+  caddy_config:

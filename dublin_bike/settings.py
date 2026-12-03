@@ -20,7 +20,19 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # From Week 6 lab: secret key and debug come from .env via compose.yaml
 SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-development-only-key")
 DEBUG = os.environ.get("DEBUG", "True") == "True"
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+# localhost stays allowed so the container health check works. The Azure host is added on the VM.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1"] + [
+    host.strip() for host in os.environ.get("ALLOWED_HOSTS", "").split(",") if host.strip()
+]
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip() for origin in os.environ.get("CSRF_TRUSTED_ORIGINS", "").split(",") if origin.strip()
+]
+# Caddy terminates HTTPS and tells Django the original scheme.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
+# Set SECURE_COOKIES=True behind HTTPS (compose.prod.yaml does). Default keeps plain http://localhost working.
+SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "False") == "True"
+CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 
 
 # Application definition
@@ -128,6 +140,7 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

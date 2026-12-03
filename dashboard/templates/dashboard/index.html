@@ -4,6 +4,9 @@
 {% block head_extra %}
 <style>
     #map { height: 70vh; min-height: 420px; border-radius: 8px; }
+    @media (max-width: 991.98px) {
+        #map { height: 58vh; min-height: 280px; }
+    }
     .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; }
     .legend-line { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
     .legend-box { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: middle; }
@@ -45,7 +48,7 @@
 {% csrf_token %}
 <div class="container-fluid mt-3 mb-4">
     <div class="row g-3">
-        <div class="col-lg-3">
+        <div class="col-lg-3 order-2 order-lg-1">
             <div class="card mb-3">
                 <div class="card-body">
                     <h2 class="h5 card-title">Overview</h2>
@@ -152,7 +155,7 @@
             </div>
         </div>
 
-        <div class="col-lg-9">
+        <div class="col-lg-9 order-1 order-lg-2">
             <div id="map" role="region" aria-label="Map of Dublin bike stations, cycle lanes, parks, bus routes and bus stops"></div>
             </div>
         </div>
@@ -164,6 +167,7 @@
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
 <script>
     const map = L.map('map').setView([53.3475, -6.2650], 14);
+    window.addEventListener('resize', () => map.invalidateSize());
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
         referrerPolicy: 'strict-origin-when-cross-origin',

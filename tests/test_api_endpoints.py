@@ -31,6 +31,7 @@ def main():
     try:
         home = session.get(BASE + '/', timeout=5)
         check('map page', home.status_code == 200, f'HTTP {home.status_code}')
+        check('phone page links the manifest', 'manifest.webmanifest' in home.text and 'viewport' in home.text)
     except requests.RequestException as error:
         check('map page', False, str(error))
         return 1
@@ -90,6 +91,11 @@ def main():
         check('update favourite', updated.status_code == 200 and updated.json()['nickname'] == 'Updated stop')
         deleted = session.delete(f'{BASE}/api/favourites/{favourite_id}/', timeout=20)
         check('delete favourite', deleted.status_code == 204, f'HTTP {deleted.status_code}')
+
+    manifest = session.get(BASE + '/manifest.webmanifest', timeout=20)
+    check('install manifest', manifest.status_code == 200 and manifest.json().get('display') == 'standalone')
+    worker = session.get(BASE + '/sw.js', timeout=20)
+    check('service worker', worker.status_code == 200 and 'dublin-bike-v' in worker.text)
 
     status, data, count = features('/api/bus-vehicles/')
     check('live buses GeoJSON', status == 200 and data.get('type') == 'FeatureCollection', f'{count} buses')

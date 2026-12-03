@@ -12,6 +12,9 @@ This is a location-based services app for the CMPU module. It uses Django, PostG
 - Click the map to find stations within a chosen distance.
 - Pick a park to find stations within 200 metres, and the lane segments that cross the park.
 - Save, edit, and delete a favourite station.
+- 116 Dublin Bus routes and 4339 stops. Stops group together as you zoom out. Type a route number to show only that line.
+- Live Dublin Bus positions, refreshed about once a minute from the NTA feed through Django.
+- On a phone the map is at the top. The site can be added to the home screen, and the last map data still opens if the network drops.
 
 ## Technology
 
@@ -29,11 +32,12 @@ You need Docker Desktop. From this folder:
 cp .env.example .env
 ```
 
-Open `.env` and set your own `POSTGRES_PASSWORD`, `PGADMIN_DEFAULT_PASSWORD`, and `DJANGO_SECRET_KEY`. Do not commit `.env`.
+Open `.env` and set your own `POSTGRES_PASSWORD`, `PGADMIN_DEFAULT_PASSWORD`, and `DJANGO_SECRET_KEY`. Put the NTA key in `NTA_API_KEY` for live buses. Do not commit `.env`.
 
 ```bash
 docker compose up -d --build
 docker compose exec web python manage.py migrate
+docker compose exec web python scripts/fetch_buses.py
 docker compose exec web python manage.py load_data
 ```
 
@@ -129,13 +133,23 @@ The three location searches are:
 
 ![Dublin Bike map showing stations, cycle lanes, and parks](docs/map.png)
 
+## Public site
+
+On Azure the same Docker stack sits behind Caddy, so the map is `https://<vm-address>.sslip.io`. Postgres and pgAdmin are not opened. Ports 22, 80, and 443 are the ones that matter. After the demo, deallocate the VM so it stops using the student credit:
+
+```bash
+az vm deallocate -g dublinbike -n dublinbike
+```
+
+`scripts/azure_up.sh` creates a Standard_B2s Ubuntu VM, copies this folder, and starts it. You need the Azure CLI and `az login` first. The script writes the public host into the copy of `.env` on the VM. It does not print the NTA key.
+
 ## Known limits
 
 - Bike counts are from the last time `fetch_data.py` was run. They are not live.
 - Dublin Bikes stations are on streets, so "stations inside a park" is usually empty. "Within 200 m of a park" is the useful search.
 - Some parks, including St Stephen's Green, have no cycle lane drawn through them in OpenStreetMap.
 - One station in the Dublin Bikes feed has no name. The loader uses its address instead.
-- Deployment is local Docker only. There is no public web address.
+- The installable app on a phone needs the public HTTPS address. Map tiles still come from OpenStreetMap, so they can be blank offline.
 
 ## Credits
 
