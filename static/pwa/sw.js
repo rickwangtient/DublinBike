@@ -2,12 +2,16 @@
 // - App shell (page, manifest, icons, /static/) and the last map data: network first, cache as the offline fallback.
 // - Leaflet, Bootstrap and marker-cluster from the CDNs: cache first, filled the first time they load.
 // - Live buses (/api/bus-vehicles/) and every non-GET request are never cached.
-const CACHE = 'dublin-bike-v2';
+// - Part 3: login pages (/accounts/...), /api/me/ and /api/my-favourites/ are network only, never cached.
+//   The map page HTML is the same for everyone (login state is fetched from /api/me/), so caching it is safe.
+const CACHE = 'dublin-bike-v3';
 const DATA = ['/api/stations/', '/api/bus-routes/', '/api/bus-stops/', '/api/lanes/', '/api/parks/'];
 const CDN_HOSTS = ['unpkg.com', 'cdn.jsdelivr.net'];
 const SHELL = [
     '/',
     '/manifest.webmanifest',
+    '/static/css/ui.css',
+    '/static/js/ui.js',
     '/static/icons/icon-192.png',
     '/static/icons/icon-512.png',
     'https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css',
@@ -63,6 +67,10 @@ self.addEventListener('fetch', (event) => {
         return;
     }
     if (url.origin !== self.location.origin) return;
+
+    // Account data and pages: leave to the browser (network only). Do not cache.
+    const PRIVATE_PREFIXES = ['/accounts/', '/api/me/', '/api/my-favourites/', '/admin/'];
+    if (PRIVATE_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) return;
 
     const shell = url.pathname === '/' || url.pathname === '/manifest.webmanifest' || url.pathname.startsWith('/static/');
     if (shell || DATA.includes(url.pathname)) {

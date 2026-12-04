@@ -1,6 +1,6 @@
 from django.contrib.gis import admin
 
-from .models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station
+from .models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station, UserFavourite
 
 
 @admin.register(Station)
@@ -40,3 +40,8 @@ class BusStopAdmin(admin.GISModelAdmin):
 class BusVehicleAdmin(admin.GISModelAdmin):
     list_display = ['short_name', 'vehicle_id', 'recorded_at']
     search_fields = ['short_name', 'vehicle_id']
+
+
+@admin.register(UserFavourite)
+class UserFavouriteAdmin(admin.ModelAdmin):
+    list_display = ['user', 'station', 'created_at']

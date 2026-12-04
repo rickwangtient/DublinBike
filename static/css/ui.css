@@ -1,0 +1,135 @@
+/* Part 3 UI polish: mobile-first bottom sheet, 44px touch targets, dark mode.
+   Dark mode uses Bootstrap's data-bs-theme="dark" on <html> (set by ui.js / the inline script in base.html). */
+
+:root {
+    --db-nav-h: 60px;            /* fixed navbar height, used to size the phone map */
+    --db-sheet-peek: 76px;       /* collapsed sheet height (handle + title) */
+    --db-focus: #0b5ed7;
+    --db-map-bg: #ddd;
+}
+[data-bs-theme="dark"] {
+    --db-focus: #ffd54f;
+    --db-map-bg: #14181c;
+}
+
+/* ---------- Shared: focus, navbar, theme toggle ---------- */
+/* Bootstrap's d-flex and .btn display rules would otherwise beat the hidden attribute. */
+[hidden] { display: none !important; }
+:focus-visible { outline: 3px solid var(--db-focus); outline-offset: 2px; }
+.btn:focus-visible, .form-control:focus-visible, .form-select:focus-visible, .form-check-input:focus-visible {
+    outline: 3px solid var(--db-focus); outline-offset: 2px; box-shadow: none;
+}
+.skip-link { position: absolute; left: -999px; top: 0; z-index: 3000; background: var(--bs-body-bg); color: var(--bs-body-color); padding: .75rem 1rem; }
+.skip-link:focus { left: .5rem; top: .5rem; }
+
+.app-navbar { min-height: var(--db-nav-h); background-color: #146c43; }   /* white text on #146c43 is 6.3:1 */
+[data-bs-theme="dark"] .app-navbar { background-color: #0f3d2a; }
+.app-navbar .btn, .app-navbar .navbar-brand { display: inline-flex; align-items: center; }
+.app-navbar .navbar-brand { min-height: 44px; }
+.nav-action { min-width: 44px; min-height: 44px; }
+.nav-username { max-width: 9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Layout: desktop/tablet side panel ---------- */
+#map { height: calc(100vh - var(--db-nav-h) - 2rem); min-height: 420px; border-radius: 8px; background: var(--db-map-bg); }
+@media (min-width: 768px) {
+    .map-panel { position: sticky; top: .75rem; align-self: flex-start; max-height: calc(100vh - var(--db-nav-h) - 1.5rem); overflow-y: auto; }
+    .sheet-header { display: none; }
+}
+
+/* ---------- Layout: phone bottom sheet (< 768px) ---------- */
+@media (max-width: 767.98px) {
+    .app-main { padding: 0; margin: 0 !important; }
+    .app-main .row { --bs-gutter-x: 0; --bs-gutter-y: 0; margin: 0; }
+    .app-main .row > * { padding: 0; }
+    #map { height: calc(100vh - var(--db-nav-h)); height: calc(100dvh - var(--db-nav-h)); border-radius: 0; min-height: 0; }
+
+    .map-panel {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 1100;
+        height: var(--sheet-h, var(--db-sheet-peek));
+        display: flex; flex-direction: column;
+        background: var(--bs-tertiary-bg); color: var(--bs-body-color);
+        border-radius: 16px 16px 0 0; border-top: 1px solid var(--bs-border-color);
+        box-shadow: 0 -6px 24px rgba(0, 0, 0, .25);
+        transition: height .22s ease;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+    .map-panel.is-dragging { transition: none; }
+    .sheet-header {
+        flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+        width: 100%; min-height: var(--db-sheet-peek); border: 0; background: transparent; color: inherit;
+        padding: .5rem 1rem; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
+        border-radius: 16px 16px 0 0;
+    }
+    .sheet-grabber { width: 44px; height: 5px; border-radius: 3px; background: var(--bs-secondary-color); margin-bottom: .4rem; }
+    .sheet-title { font-weight: 600; font-size: 1rem; }
+    .sheet-hint { font-size: .8rem; color: var(--bs-secondary-color); }
+    .panel-scroll { flex: 1 1 auto; overflow-y: auto; overscroll-behavior: contain; padding: 0 .75rem 1rem; -webkit-overflow-scrolling: touch; }
+
+    /* Keep the OSM attribution and zoom buttons above the sheet instead of hidden behind it. */
+    .leaflet-bottom { bottom: var(--sheet-h, var(--db-sheet-peek)); transition: bottom .22s ease; }
+    body:has(#panel) footer.app-footer { padding-bottom: calc(var(--db-sheet-peek) + 1rem) !important; margin-top: 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .map-panel, .leaflet-bottom { transition: none !important; }
+}
+
+/* ---------- Touch targets (phones and any touch screen) ---------- */
+@media (max-width: 767.98px), (pointer: coarse) {
+    .btn, .btn-sm { min-height: 44px; min-width: 44px; padding: .55rem 1rem; font-size: 1rem; display: inline-flex; align-items: center; justify-content: center; }
+    .form-control, .form-control-sm, .form-select, .form-select-sm { min-height: 44px; font-size: 1rem; /* 16px stops iOS zooming on focus */ }
+    .form-label { margin-bottom: .35rem; font-weight: 500; }
+    .card-body { padding: 1rem; }
+    .route-suggestions button { min-height: 44px; }
+    .route-chip { min-height: 44px; padding-left: .9rem; font-size: 1rem; }
+    .route-chip button { min-width: 44px; min-height: 44px; font-size: 1.25rem; }
+    #favourite-list .btn-link, #my-fav-list .btn { padding: 0 .75rem !important; }
+    .favourite-item { font-size: 1rem; }
+    #my-fav-list .btn-link { justify-content: flex-start; text-align: left; }
+    .layer-toggle { min-height: 44px; }
+    .layer-toggle .form-check-input { width: 3rem; height: 1.6rem; }
+    .layer-toggle .form-check-label { padding: .6rem 0; }
+    /* Leaflet: zoom buttons, popup close button, popup text */
+    .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; font-size: 22px; }
+    .leaflet-touch .leaflet-control-layers-toggle { width: 44px; height: 44px; }
+    .leaflet-container a.leaflet-popup-close-button { width: 44px; height: 44px; font-size: 28px; line-height: 44px; padding: 0; top: 0; right: 0; text-align: center; }
+    .leaflet-popup-content { margin: 14px 44px 14px 16px; font-size: 1rem; line-height: 1.4; }
+    .leaflet-control-attribution { font-size: 12px; padding: 2px 6px; }
+}
+
+/* Layer toggles are switches: whole row is tappable, label and switch on one line */
+.layer-toggle { display: flex; align-items: center; gap: .75rem; padding-left: 0; margin-bottom: 0; }
+.layer-toggle .form-check-input { float: none; margin: 0; flex: 0 0 auto; }
+.layer-toggle .form-check-label { flex: 1 1 auto; cursor: pointer; }
+/* The label stretches over the whole row, so the full 44px+ row toggles the switch (the switch itself is only 26px tall). */
+.layer-toggle { position: relative; min-height: 44px; }
+.layer-toggle .form-check-label::after { content: ""; position: absolute; inset: 0; }
+
+/* Auth forms */
+.auth-card { max-width: 440px; margin: 1.5rem auto; }
+.auth-card .form-control { min-height: 44px; font-size: 1rem; }
+.auth-card .btn { min-height: 48px; }
+.auth-card .invalid-feedback, .auth-card .form-text { font-size: .9rem; display: block; }
+.auth-card ul.form-text { padding-left: 1.1rem; margin-bottom: 0; }
+
+/* ---------- Map popups and controls follow the theme ---------- */
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--bs-body-bg); color: var(--bs-body-color); }
+.leaflet-container a.leaflet-popup-close-button { color: var(--bs-secondary-color); }
+.leaflet-container a.leaflet-popup-close-button:hover { color: var(--bs-body-color); }
+[data-bs-theme="dark"] .leaflet-container { background: var(--db-map-bg); }
+/* OpenStreetMap tiles stay the provider. In dark mode the tiles are inverted and hue-rotated so they look like a dark map. */
+[data-bs-theme="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.95) contrast(.9); }
+[data-bs-theme="dark"] .leaflet-bar a, [data-bs-theme="dark"] .leaflet-bar a:hover { background: var(--bs-body-bg); color: var(--bs-body-color); border-bottom-color: var(--bs-border-color); }
+[data-bs-theme="dark"] .leaflet-bar { border: 1px solid var(--bs-border-color); box-shadow: none; }
+[data-bs-theme="dark"] .leaflet-control-attribution { background: rgba(33, 37, 41, .85); color: #ced4da; }
+[data-bs-theme="dark"] .leaflet-container a { color: #8ab4f8; }
+[data-bs-theme="dark"] .leaflet-popup-content-wrapper { box-shadow: 0 3px 14px rgba(0, 0, 0, .7); }
+/* Brighter line colours on the dark map (CSS beats the SVG stroke attribute Leaflet sets). */
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#1565c0"] { stroke: #64b5f6; }
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#b71c1c"] { stroke: #ff6f60; }
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#2e7d32"] { stroke: #81c784; }
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#6a1b9a"] { stroke: #ce93d8; }
+[data-bs-theme="dark"] .bus-stop-cluster { background: #78909c; color: #0b0f12; }
+
+/* Star button in station popups */
+.star-station[aria-pressed="true"] { background: #ffc107; border-color: #ffc107; color: #000; }
+[data-bs-theme="dark"] .legend-dot, [data-bs-theme="dark"] .legend-line, [data-bs-theme="dark"] .legend-box { outline: 1px solid rgba(255, 255, 255, .35); }

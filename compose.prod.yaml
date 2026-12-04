@@ -27,6 +27,7 @@ services:
     command: >
       sh -c "python manage.py migrate --noinput &&
              python manage.py collectstatic --noinput &&
+             python manage.py create_demo_user &&
              gunicorn dublin_bike.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60 --access-logfile -"
     expose:
       - "8000"
@@ -43,6 +44,9 @@ services:
       CSRF_TRUSTED_ORIGINS: ${CSRF_TRUSTED_ORIGINS:?set CSRF_TRUSTED_ORIGINS in .env}
       SECURE_COOKIES: "True"
       NTA_API_KEY: ${NTA_API_KEY:-}
+      # Optional demo login, created at start-up if both are set (never put the password in git).
+      DEMO_USER: ${DEMO_USER:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
     volumes:
       - static_data:/app/staticfiles
     depends_on:

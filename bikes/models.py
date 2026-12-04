@@ -1,4 +1,5 @@
 # Based on Week 6 lab models (cities/models.py and regions/models.py)
+from django.conf import settings
 from django.contrib.gis.db import models
 
 
@@ -59,6 +60,23 @@ class FavouriteStation(models.Model):
 
     def __str__(self):
         return f"{self.nickname} ({self.station.name})"
+
+
+class UserFavourite(models.Model):
+    """Part 3. A station a logged-in user has starred. One row per user and station."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='favourite_stations')
+    station = models.ForeignKey(Station, on_delete=models.CASCADE, related_name='starred_by')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['station__name']
+        constraints = [
+            models.UniqueConstraint(fields=['user', 'station'], name='unique_user_station_favourite'),
+        ]
+
+    def __str__(self):
+        return f"{self.user} ★ {self.station.name}"
 
 
 class BusRoute(models.Model):

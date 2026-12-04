@@ -95,7 +95,14 @@ def main():
     manifest = session.get(BASE + '/manifest.webmanifest', timeout=20)
     check('install manifest', manifest.status_code == 200 and manifest.json().get('display') == 'standalone')
     worker = session.get(BASE + '/sw.js', timeout=20)
-    check('service worker', worker.status_code == 200 and 'dublin-bike-v' in worker.text)
+    check('service worker', worker.status_code == 200 and 'dublin-bike-v3' in worker.text)
+
+    # Part 3. The map is public. Per-user favourites need a login.
+    check('my favourites need a login (401)', session.get(BASE + '/api/my-favourites/', timeout=20).status_code == 401)
+    me_status, me_body = get_json('/api/me/')
+    check('anonymous /api/me/', me_status == 200 and me_body.get('authenticated') is False)
+    for page in ('/accounts/login/', '/accounts/register/'):
+        check(f'{page} loads', session.get(BASE + page, timeout=20).status_code == 200)
 
     status, data, count = features('/api/bus-vehicles/')
     check('live buses GeoJSON', status == 200 and data.get('type') == 'FeatureCollection', f'{count} buses')

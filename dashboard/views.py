@@ -1,7 +1,12 @@
 # Based on Week 6 lab (dashboard/views.py)
 from django.conf import settings
+from django.contrib.auth import login
 from django.http import HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.utils.http import url_has_allowed_host_and_scheme
+
+from .forms import RegisterForm
 
 from bikes.models import BusRoute, BusStop, CycleLane, Park, Station
 
@@ -28,3 +33,19 @@ def index(request):
         'total_bus_stops': BusStop.objects.count(),
     }
     return render(request, 'dashboard/index.html', context)
+
+
+@never_cache
+def register(request):
+    """Part 3. Create an account with Django's built-in form (username and password rules from settings), then log in."""
+    if request.user.is_authenticated:
+        return redirect('dashboard_index')
+    next_url = request.POST.get('next') or request.GET.get('next') or ''
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        next_url = ''
+    form = RegisterForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        user = form.save()
+        login(request, user)
+        return redirect(next_url or 'dashboard_index')
+    return render(request, 'registration/register.html', {'form': form, 'next': next_url})

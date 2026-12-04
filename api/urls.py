@@ -8,6 +8,8 @@ from .views import (
     BusVehicleViewSet,
     CycleLaneViewSet,
     FavouriteStationViewSet,
+    MyFavouriteViewSet,
+    me,
     ParkViewSet,
     StationViewSet,
 )
@@ -20,7 +22,9 @@ router.register(r'bus-routes', BusRouteViewSet)
 router.register(r'bus-stops', BusStopViewSet)
 router.register(r'bus-vehicles', BusVehicleViewSet)
 router.register(r'favourites', FavouriteStationViewSet)
+router.register(r'my-favourites', MyFavouriteViewSet, basename='my-favourite')  # Part 3. Needs a login.
 
 urlpatterns = [
+    path('me/', me, name='api_me'),
     path('', include(router.urls)),
 ]

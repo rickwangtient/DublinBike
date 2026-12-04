@@ -1,0 +1,24 @@
+{% extends 'dashboard/base.html' %}
+{% block title %}Log in · Dublin Bike Map{% endblock %}
+{% block content %}
+<div class="container-fluid px-3">
+    <div class="card auth-card">
+        <div class="card-body">
+            <h1 class="h4 card-title mb-3">Log in</h1>
+            <p class="small text-muted">Logging in lets you star stations and keep your own favourites. The map works without it.</p>
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">{% for error in form.non_field_errors %}{{ error }}{% endfor %}</div>
+            {% endif %}
+            <form method="post" novalidate>
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ next }}">
+                {% for field in form %}
+                    {% include 'registration/_field.html' with field=field %}
+                {% endfor %}
+                <button class="btn btn-success w-100" type="submit">Log in</button>
+            </form>
+            <p class="mt-3 mb-0">No account? <a href="{% url 'register' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Register</a> · <a href="{% url 'dashboard_index' %}">Back to the map</a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

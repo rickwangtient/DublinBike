@@ -136,3 +136,12 @@ Caution: a stopped-and-started VM can get a different public IP unless it is Sta
 ## After the demo (8 December): stop the billing
 In the portal: **Virtual machines > dublinbike > Stop**. Wait until the status says **Stopped (deallocated)**. A plain shutdown from inside Ubuntu does *not* deallocate it and keeps charging compute. Confirm in the portal Overview.
 The disk and public IP still cost a little. To remove everything and stop all charges, delete the `dublinbike` resource group.
+
+
+## Demo login (Part 3)
+
+The map is public. Logging in only adds "My favourites" (a star on station popups). Anyone can register at `/accounts/register/`.
+To give the marker a ready-made account, set `DEMO_USER` and `DEMO_PASSWORD` in the VM's `.env` (see `.env.prod.example`), then `docker compose -f compose.prod.yaml up -d`.
+The web container runs `python manage.py create_demo_user` at start-up: it creates the user, or resets its password, and skips if either value is empty. No password is stored in git.
+Cookies are HTTPS-only on the VM because `compose.prod.yaml` sets `SECURE_COOKIES=True` (session and CSRF cookies both follow it).
+The service worker never caches `/accounts/`, `/api/me/` or `/api/my-favourites/`. After this update, `dublin-bike-v3` replaces `v2` on the first visit.

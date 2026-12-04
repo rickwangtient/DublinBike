@@ -96,6 +96,19 @@ Station, lane, and park lists are GeoJSON. A favourite list is normal JSON.
 
 Creating or changing a favourite from the browser needs the page's CSRF token. The map page sends it for you.
 
+### Accounts and "My favourites" (login is optional)
+
+The map and every map API stay public. Register at `/accounts/register/`, log in at `/accounts/login/`, log out with the navbar button. Logged-in users can star stations in the popup and see them under **My favourites**.
+
+| What | Request |
+|---|---|
+| Who am I (always 200, never cached) | `GET /api/me/` |
+| My starred stations | `GET /api/my-favourites/` (401 when logged out) |
+| Star a station | `POST /api/my-favourites/` with `{"station": <id>}` (400 for an unknown id or a duplicate) |
+| Un-star | `DELETE /api/my-favourites/<id>/` (404 for another user's row) |
+
+Demo user: `DEMO_USER=demo DEMO_PASSWORD=... python manage.py create_demo_user` (no password in the repo).
+
 ## Architecture
 
 The browser loads the map page and then asks the Django API for GeoJSON. Django reads PostGIS and sends the features back. Leaflet draws them on OpenStreetMap tiles. pgAdmin is only for looking at the database.

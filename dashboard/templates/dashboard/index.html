@@ -3,10 +3,7 @@
 
 {% block head_extra %}
 <style>
-    #map { height: 70vh; min-height: 420px; border-radius: 8px; }
-    @media (max-width: 991.98px) {
-        #map { height: 58vh; min-height: 280px; }
-    }
+    /* Map size, bottom sheet and dark mode are in /static/css/ui.css */
     .legend-dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; }
     .legend-line { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
     .legend-box { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: middle; }
@@ -14,15 +11,16 @@
     .favourite-item { font-size: 0.9rem; }
     .route-suggestions {
         position: absolute; z-index: 20; left: 0; right: 0; margin-top: 4px;
-        background: #fff; border: 1px solid #dee2e6; border-radius: 6px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); max-height: 220px; overflow: auto;
+        background: var(--bs-body-bg); color: var(--bs-body-color); border: 1px solid var(--bs-border-color); border-radius: 6px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15); max-height: 220px; overflow: auto;
     }
     .route-suggestions button {
         display: block; width: 100%; text-align: left; border: 0; background: transparent;
         padding: 0.4rem 0.65rem;
     }
+    .route-suggestions button { color: inherit; }
     .route-suggestions button:hover,
-    .route-suggestions button[aria-selected="true"] { background: #e8f5e9; }
+    .route-suggestions button[aria-selected="true"] { background: var(--bs-success-bg-subtle); }
     .route-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
     .route-chip {
         display: inline-flex; align-items: center; gap: 0.2rem;
@@ -46,9 +44,16 @@
 
 {% block content %}
 {% csrf_token %}
-<div class="container-fluid mt-3 mb-4">
+<div class="container-fluid mt-3 mb-4 app-main">
     <div class="row g-3">
-        <div class="col-lg-3 order-2 order-lg-1">
+        <!-- Side panel on tablet/desktop. On phones (<768px) the same element is a bottom sheet (see ui.css and ui.js). -->
+        <aside id="panel" class="col-md-4 col-lg-3 order-md-1 map-panel" aria-label="Map controls and filters">
+            <button type="button" id="sheet-handle" class="sheet-header" aria-controls="panel-body" aria-expanded="false">
+                <span class="sheet-grabber" aria-hidden="true"></span>
+                <span class="sheet-title">Map controls</span>
+                <span class="sheet-hint">Tap or drag up for layers, search and favourites</span>
+            </button>
+            <div id="panel-body" class="panel-scroll">
             <div class="card mb-3">
                 <div class="card-body">
                     <h2 class="h5 card-title">Overview</h2>
@@ -59,6 +64,24 @@
                     <p class="mb-0">Bus stops: <strong>{{ total_bus_stops }}</strong></p>
                         </div>
                     </div>
+
+            <!-- Per-user favourites. Needs a login. The map itself stays public. -->
+            <div class="card mb-3" id="my-favourites-card">
+                <div class="card-body">
+                    <h2 class="h5 card-title">My favourites</h2>
+                    <div id="my-fav-guest">
+                        <p class="small mb-2">Log in to star stations and keep your own list.</p>
+                        <a class="btn btn-success btn-sm me-1" href="{% url 'login' %}?next=/">Log in</a>
+                        <a class="btn btn-outline-secondary btn-sm" href="{% url 'register' %}">Register</a>
+                    </div>
+                    <div id="my-fav-user" hidden>
+                        <p class="small text-muted mb-2" id="my-fav-who"></p>
+                        <p class="small mb-2" id="my-fav-empty" hidden>No favourites yet. Tap a station on the map, then the star.</p>
+                        <ul id="my-fav-list" class="list-group list-group-flush"></ul>
+                    </div>
+                    <p id="my-fav-error" class="small text-danger mt-2 mb-0" role="alert"></p>
+                </div>
+            </div>
 
             <div class="card mb-3">
                 <div class="card-body">
@@ -83,7 +106,7 @@
 
             <div class="card mb-3">
                 <div class="card-body">
-                    <h2 class="h5 card-title">Favourites</h2>
+                    <h2 class="h5 card-title">Station notes</h2>
                     <form id="favourite-form">
                         <label class="form-label" for="favourite-station">Station</label>
                         <select class="form-select form-select-sm mb-2" id="favourite-station" required></select>
@@ -116,28 +139,28 @@
             <div class="card">
                 <div class="card-body">
                     <h2 class="h5 card-title">Layers</h2>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="show-stations" checked>
+                    <div class="form-check form-switch layer-toggle">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-stations" checked>
                         <label class="form-check-label" for="show-stations">Bike stations</label>
                     </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="show-lanes" checked>
+                    <div class="form-check form-switch layer-toggle">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-lanes" checked>
                         <label class="form-check-label" for="show-lanes">Cycle lanes</label>
                     </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="show-parks" checked>
+                    <div class="form-check form-switch layer-toggle">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-parks" checked>
                         <label class="form-check-label" for="show-parks">Parks</label>
                     </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="show-bus-routes" checked>
+                    <div class="form-check form-switch layer-toggle">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-bus-routes" checked>
                         <label class="form-check-label" for="show-bus-routes">Bus routes</label>
                     </div>
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" id="show-bus-stops" checked>
+                    <div class="form-check form-switch layer-toggle">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-bus-stops" checked>
                         <label class="form-check-label" for="show-bus-stops">Bus stops</label>
                     </div>
-                    <div class="form-check mb-3">
-                        <input class="form-check-input" type="checkbox" id="show-live-buses" checked>
+                    <div class="form-check form-switch layer-toggle mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-live-buses" checked>
                         <label class="form-check-label" for="show-live-buses">Live buses</label>
                     </div>
                     <h3 class="h6">Legend</h3>
@@ -153,9 +176,10 @@
                     <div><span class="legend-box" style="background:#66bb6a"></span>Park</div>
                 </div>
             </div>
-        </div>
+            </div><!-- /panel-body -->
+        </aside>
 
-        <div class="col-lg-9 order-1 order-lg-2">
+        <div class="col-md-8 col-lg-9 order-md-2">
             <div id="map" role="region" aria-label="Map of Dublin bike stations, cycle lanes, parks, bus routes and bus stops"></div>
             </div>
         </div>
@@ -190,6 +214,18 @@
         return '#2e7d32';
     }
 
+    // Per-user favourites (needs a login). `me` and `myFavourites` are filled in further down.
+    let me = { authenticated: false };
+    const myFavourites = new Map();   // station id -> favourite id
+
+    function starControl(stationId) {
+        if (!me.authenticated) {
+            return `<a class="btn btn-outline-secondary btn-sm mt-1" href="/accounts/login/?next=/">☆ Log in to star</a>`;
+        }
+        const on = myFavourites.has(stationId);
+        return `<button type="button" class="btn btn-outline-warning btn-sm mt-1 star-station" data-id="${stationId}" aria-pressed="${on}">${on ? '★ In my favourites' : '☆ Add to my favourites'}</button>`;
+    }
+
     function stationPopup(feature) {
         const p = feature.properties;
         const distance = p.distance_m == null ? '' : `<br>${p.distance_m} m away`;
@@ -198,7 +234,8 @@
             ${escapeHtml(p.address)}<br>
             Bikes free: <strong>${p.available_bikes}</strong> / ${p.bike_stands} stands
             ${distance}<br>
-            <button type="button" class="btn btn-success btn-sm mt-1 save-station" data-id="${feature.id}">Save favourite</button>
+            <button type="button" class="btn btn-success btn-sm mt-1 save-station" data-id="${feature.id}">Add a note</button>
+            ${starControl(feature.id)}
         `;
     }
 
@@ -259,14 +296,14 @@
             radius: 7, color: '#ffffff', weight: 1.5,
             fillColor: stationColour(feature.properties.available_bikes), fillOpacity: 0.95
         }),
-        onEachFeature: (feature, layer) => layer.bindPopup(stationPopup(feature))
+        onEachFeature: (feature, layer) => layer.bindPopup(() => stationPopup(feature))
     });
     const resultStations = L.geoJSON(null, {
         pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
             radius: 10, color: '#ffffff', weight: 2,
             fillColor: '#6a1b9a', fillOpacity: 0.95
         }),
-        onEachFeature: (feature, layer) => layer.bindPopup(stationPopup(feature))
+        onEachFeature: (feature, layer) => layer.bindPopup(() => stationPopup(feature))
     });
     const resultLanes = L.geoJSON(null, {
         style: { color: '#ef6c00', weight: 5, opacity: 0.9 },
@@ -474,7 +511,21 @@
         }
     });
 
+    // Phone: Leaflet does not know the bottom sheet covers the map, so nudge the map until the popup sits above the sheet.
+    function keepPopupAboveSheet(popup) {
+        if (!window.matchMedia('(max-width: 767.98px)').matches) return;
+        setTimeout(() => {
+            const element = popup.getElement();
+            if (!element) return;
+            const overlap = element.getBoundingClientRect().bottom - (document.getElementById('panel').getBoundingClientRect().top - 12);
+            if (overlap > 0) map.panBy([0, overlap]);
+        }, 400);
+    }
+
     map.on('popupopen', (event) => {
+        keepPopupAboveSheet(event.popup);
+        const star = event.popup.getElement().querySelector('.star-station');
+        if (star) star.addEventListener('click', () => toggleStar(Number(star.dataset.id), star));
         const button = event.popup.getElement().querySelector('.save-station');
         if (!button) return;
         button.addEventListener('click', () => {
@@ -641,6 +692,95 @@
             routeSearch.setAttribute('aria-expanded', 'false');
         }
     });
+
+    // ---- My favourites (logged-in users). Talks to /api/my-favourites/, which answers 401 when logged out. ----
+    function myFavError(text) { document.getElementById('my-fav-error').textContent = text || ''; }
+
+    async function myFavRequest(url, options) {
+        const headers = Object.assign({ 'X-CSRFToken': window.dbCsrf ? window.dbCsrf() : csrfToken() }, (options && options.headers) || {});
+        const response = await fetch(url, Object.assign({ credentials: 'same-origin' }, options, { headers }));
+        if (response.status === 401) { me = { authenticated: false }; renderMyFavourites([]); throw new Error('Please log in again.'); }
+        const data = response.status === 204 ? null : await response.json();
+        if (!response.ok) throw new Error((data && (data.error || data.detail || JSON.stringify(data))) || 'Request failed');
+        return data;
+    }
+
+    function renderMyFavourites(items) {
+        myFavourites.clear();
+        items.forEach((item) => myFavourites.set(item.station, item.id));
+        document.getElementById('my-fav-guest').hidden = me.authenticated;
+        document.getElementById('my-fav-user').hidden = !me.authenticated;
+        if (!me.authenticated) return;
+        document.getElementById('my-fav-who').textContent = `Signed in as ${me.username}`;
+        document.getElementById('my-fav-empty').hidden = items.length > 0;
+        const list = document.getElementById('my-fav-list');
+        list.replaceChildren();
+        items.forEach((item) => {
+            const row = document.createElement('li');
+            row.className = 'list-group-item d-flex align-items-center justify-content-between gap-2 px-0 bg-transparent';
+            const show = document.createElement('button');
+            show.type = 'button';
+            show.className = 'btn btn-link text-start p-0 flex-grow-1';
+            show.textContent = `★ ${item.station_name}`;
+            show.addEventListener('click', () => showFavourite(item));
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'btn btn-outline-danger btn-sm';
+            remove.textContent = 'Remove';
+            remove.setAttribute('aria-label', `Remove ${item.station_name} from my favourites`);
+            remove.addEventListener('click', () => removeMyFavourite(item.id).catch((error) => myFavError(error.message)));
+            row.append(show, remove);
+            list.appendChild(row);
+        });
+    }
+
+    async function loadMyFavourites() {
+        if (!me.authenticated) { renderMyFavourites([]); return; }
+        renderMyFavourites(await myFavRequest('/api/my-favourites/'));
+    }
+
+    function showFavourite(item) {
+        map.setView([item.latitude, item.longitude], 16);
+        stationsLayer.eachLayer((layer) => { if (layer.feature.id === item.station) layer.openPopup(); });
+        // On a phone, get the sheet out of the way so the station is visible.
+        if (window.dbSheet) window.dbSheet.set('collapsed');
+    }
+
+    async function removeMyFavourite(favouriteId) {
+        myFavError('');
+        await myFavRequest(`/api/my-favourites/${favouriteId}/`, { method: 'DELETE' });
+        await loadMyFavourites();
+    }
+
+    async function toggleStar(stationId, button) {
+        myFavError('');
+        button.disabled = true;
+        try {
+            if (myFavourites.has(stationId)) {
+                await myFavRequest(`/api/my-favourites/${myFavourites.get(stationId)}/`, { method: 'DELETE' });
+            } else {
+                await myFavRequest('/api/my-favourites/', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ station: stationId })
+                });
+            }
+            await loadMyFavourites();
+            const on = myFavourites.has(stationId);
+            button.setAttribute('aria-pressed', String(on));
+            button.textContent = on ? '★ In my favourites' : '☆ Add to my favourites';
+        } catch (error) {
+            myFavError(error.message);
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    // window.dbMe comes from ui.js (/api/me/). Offline it resolves as "not logged in".
+    (window.dbMe || Promise.resolve({ authenticated: false })).then((info) => {
+        me = info;
+        return loadMyFavourites();
+    }).catch((error) => myFavError(error.message));
 
     toggle('show-stations', stationsLayer);
     toggle('show-lanes', lanesLayer);

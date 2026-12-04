@@ -2,7 +2,7 @@
 from rest_framework import serializers
 from rest_framework_gis.serializers import GeoFeatureModelSerializer
 
-from bikes.models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station
+from bikes.models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station, UserFavourite
 
 
 class StationSerializer(GeoFeatureModelSerializer):
@@ -86,3 +86,28 @@ class FavouriteStationSerializer(serializers.ModelSerializer):
     class Meta:
         model = FavouriteStation
         fields = ['id', 'station', 'station_name', 'nickname', 'notes', 'created_at']
+
+
+class UserFavouriteSerializer(serializers.ModelSerializer):
+    """Part 3. Only `station` is accepted from the client. The user always comes from the login."""
+
+    station_name = serializers.CharField(source='station.name', read_only=True)
+    latitude = serializers.SerializerMethodField()
+    longitude = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserFavourite
+        fields = ['id', 'station', 'station_name', 'latitude', 'longitude', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+    def get_latitude(self, obj):
+        return obj.station.location.y
+
+    def get_longitude(self, obj):
+        return obj.station.location.x
+
+    def validate_station(self, station):
+        user = self.context['request'].user
+        if UserFavourite.objects.filter(user=user, station=station).exists():
+            raise serializers.ValidationError('This station is already in your favourites.')
+        return station

@@ -4,8 +4,20 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#198754">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
+    <meta name="theme-color" content="#146c43">
+    <!-- Part 3. Pick the theme before first paint: saved choice, else the OS setting. ui.js adds the toggle. -->
+    <script>
+        (function () {
+            var theme = null;
+            try { theme = localStorage.getItem('dublinbike-theme'); } catch (e) {}
+            if (theme !== 'dark' && theme !== 'light') {
+                theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
+            document.documentElement.setAttribute('data-bs-theme', theme);
+        })();
+    </script>
     <title>{% block title %}Dublin Bike Map{% endblock %}</title>
     <link rel="manifest" href="/manifest.webmanifest">
     <link rel="icon" href="/static/icons/icon-192.png">
@@ -17,39 +29,43 @@
     <!-- Leaflet CSS - Latest -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 
-    <!-- Custom CSS -->
+    <!-- Custom CSS: bottom sheet, touch targets and dark mode live in ui.css -->
+    <link rel="stylesheet" href="/static/css/ui.css">
     <style>
-        body {
-            background-color: #f8f9fa;
-        }
-        .navbar-brand {
-            font-weight: bold;
-        }
-        .main-content {
-            min-height: calc(100vh - 76px);
-        }
+        .navbar-brand { font-weight: bold; }
     </style>
 
     {% block head_extra %}{% endblock %}
 </head>
 <body>
+    <a class="skip-link" href="#main">Skip to the map</a>
     <!-- Navigation -->
-    <nav class="navbar navbar-dark bg-success">
-        <div class="container-fluid">
-            <a class="navbar-brand" href="{% url 'dashboard_index' %}">
+    <nav class="navbar navbar-dark app-navbar" aria-label="Main">
+        <div class="container-fluid gap-2">
+            <a class="navbar-brand me-auto" href="{% url 'dashboard_index' %}">
                 🚲 Dublin Bike Map
             </a>
+            <button type="button" id="theme-toggle" class="btn btn-outline-light nav-action" aria-pressed="false" aria-label="Switch to dark mode">
+                <span data-icon aria-hidden="true">🌙</span>
+            </button>
+            <!-- Login state is filled in by ui.js from /api/me/, so this HTML is the same for everyone and safe to cache. -->
+            <a id="nav-login" class="btn btn-light nav-action" href="{% url 'login' %}" hidden>Log in</a>
+            <form id="nav-logout" class="d-flex align-items-center gap-2 m-0" method="post" action="{% url 'logout' %}" hidden>
+                <input type="hidden" name="csrfmiddlewaretoken" value="">
+                <span class="nav-username text-white d-none d-md-inline" title="Signed in"></span>
+                <button type="submit" class="btn btn-light nav-action">Log out</button>
+            </form>
         </div>
     </nav>
 
     <!-- Main Content -->
-    <main class="main-content">
+    <main class="main-content" id="main">
         {% block content %}
         {% endblock %}
     </main>
 
     <!-- Footer -->
-    <footer class="bg-light mt-5 py-3">
+    <footer class="bg-body-tertiary mt-5 py-3 app-footer">
         <div class="container-fluid">
             <div class="row">
                 <div class="col-md-6">
@@ -72,6 +88,7 @@
     <!-- Leaflet JS -->
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 
+    <script src="/static/js/ui.js"></script>
     {% block scripts %}{% endblock %}
     <script>
         if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');

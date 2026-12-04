@@ -9,17 +9,21 @@ from django.contrib.gis.measure import D
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from rest_framework import status, viewsets
-from rest_framework.decorators import action
+from django.views.decorators.csrf import ensure_csrf_cookie
+from rest_framework import mixins, status, viewsets
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from bikes.models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station
+from bikes.models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station, UserFavourite
 from .serializers import (
     BusRouteSerializer,
     BusStopSerializer,
     BusVehicleSerializer,
     CycleLaneSerializer,
     FavouriteStationSerializer,
+    UserFavouriteSerializer,
     ParkSerializer,
     StationSerializer,
 )
@@ -265,3 +269,41 @@ class BusVehicleViewSet(viewsets.ReadOnlyModelViewSet):
 class FavouriteStationViewSet(viewsets.ModelViewSet):
     queryset = FavouriteStation.objects.select_related('station')
     serializer_class = FavouriteStationSerializer
+
+
+class SessionAuthentication401(SessionAuthentication):
+    """Session login that answers 401 (not 403) to anonymous requests. CSRF is still enforced for logged-in writes."""
+
+    def authenticate_header(self, request):
+        return 'Session'
+
+
+class MyFavouriteViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Part 3. The logged-in user's starred stations. List, add and remove. Nothing else, and never another user's rows."""
+
+    serializer_class = UserFavouriteSerializer
+    authentication_classes = [SessionAuthentication401]
+    permission_classes = [IsAuthenticated]
+    pagination_class = None
+    filter_backends = []
+
+    def get_queryset(self):
+        return UserFavourite.objects.filter(user=self.request.user).select_related('station')
+
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+
+
+@ensure_csrf_cookie
+@api_view(['GET'])
+@authentication_classes([SessionAuthentication401])
+@permission_classes([AllowAny])
+def me(request):
+    """Part 3. Who is logged in. Always 200. Never cached, and it makes sure the CSRF cookie exists."""
+    user = request.user
+    response = Response({
+        'authenticated': bool(user and user.is_authenticated),
+        'username': user.get_username() if user and user.is_authenticated else '',
+    })
+    response['Cache-Control'] = 'no-store'
+    return response

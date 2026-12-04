@@ -33,6 +33,10 @@ USE_X_FORWARDED_HOST = True
 # Set SECURE_COOKIES=True behind HTTPS (compose.prod.yaml does). Default keeps plain http://localhost working.
 SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "False") == "True"
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
+# Part 3 login: Django's built-in auth. The map stays public. Only favourites need a login.
+LOGIN_URL = '/accounts/login/'
+LOGIN_REDIRECT_URL = '/'
+LOGOUT_REDIRECT_URL = '/'
 
 
 # Application definition
@@ -168,4 +172,5 @@ REST_FRAMEWORK = {
 
 # From Week 6 lab: CORS for development only
 CORS_ALLOW_ALL_ORIGINS = True
-CORS_ALLOW_CREDENTIALS = True
+# Part 3: with logins, never let other sites send cookies. Credentials only in local development.
+CORS_ALLOW_CREDENTIALS = DEBUG
