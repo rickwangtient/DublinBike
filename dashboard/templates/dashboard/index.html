@@ -54,103 +54,101 @@
                 <span class="sheet-hint">Tap or drag up for layers, search and favourites</span>
             </button>
             <div id="panel-body" class="panel-scroll">
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h2 class="h5 card-title">Overview</h2>
-                    <p class="mb-1">Stations: <strong>{{ total_stations }}</strong></p>
-                    <p class="mb-1">Cycle lane segments: <strong>{{ total_lanes }}</strong></p>
-                    <p class="mb-1">Parks: <strong>{{ total_parks }}</strong></p>
-                    <p class="mb-1">Bus routes: <strong>{{ total_bus_routes }}</strong></p>
-                    <p class="mb-0">Bus stops: <strong>{{ total_bus_stops }}</strong></p>
+
+            <!-- Results view: replaces the tabs while a search result is showing. Back restores the tabs and the map layers. -->
+            <section id="results-view" class="results-view" aria-labelledby="results-title" hidden>
+                <div class="results-head">
+                    <button type="button" class="btn btn-outline-secondary" id="clear-search" aria-label="Back to the controls">&larr; Back</button>
+                    <h2 class="h5 mb-0" id="results-title" tabindex="-1">Results</h2>
+                </div>
+                <p id="search-status" class="small text-muted mb-1" role="status"></p>
+                <ul id="search-results" class="results-list"></ul>
+            </section>
+
+            <!-- Tabs: Bikes, Transport, Places. Only one panel shows at a time. Roles and keys are handled in ui.js. -->
+            <div id="panel-tabs-wrap">
+                <div class="panel-tabs" role="tablist" aria-label="Map sections">
+                    <button type="button" role="tab" class="panel-tab" id="tab-bikes" data-tab="bikes" aria-controls="tabpanel-bikes" aria-selected="true" tabindex="0"><span aria-hidden="true">🚲</span> Bikes</button>
+                    <button type="button" role="tab" class="panel-tab" id="tab-transport" data-tab="transport" aria-controls="tabpanel-transport" aria-selected="false" tabindex="-1"><span aria-hidden="true">🚌</span> Transport</button>
+                    <button type="button" role="tab" class="panel-tab" id="tab-places" data-tab="places" aria-controls="tabpanel-places" aria-selected="false" tabindex="-1"><span aria-hidden="true">🌳</span> Places</button>
+                </div>
+
+                <!-- BIKES: nearest stations, search filters, bike layer, favourites and notes -->
+                <div role="tabpanel" id="tabpanel-bikes" class="panel-tabpanel" aria-labelledby="tab-bikes" tabindex="0">
+                    <button class="btn btn-success w-100" type="button" id="nearest-me">
+                        <span aria-hidden="true">📍</span>&nbsp;Nearest stations to me
+                    </button>
+                    <p id="nearest-msg" class="small mt-2 mb-0" role="status"></p>
+                    <button class="btn btn-outline-secondary w-100 mt-2" type="button" id="use-map-centre" hidden>
+                        Use the map centre instead
+                    </button>
+                    <p class="small text-muted mt-2 mb-3">Or tap anywhere on the map to see stations near that point.</p>
+
+                    <div class="row g-2 mb-2">
+                        <div class="col-6">
+                            <label class="form-label" for="min-bikes">Min. free bikes</label>
+                            <input class="form-control form-control-sm" type="number" id="min-bikes" min="0" value="0" inputmode="numeric">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label" for="distance-km">Tap radius (km)</label>
+                            <input class="form-control form-control-sm" type="number" id="distance-km" min="0.1" max="5" step="0.1" value="0.5" inputmode="decimal">
+                        </div>
+                    </div>
+                    <div class="form-check form-switch layer-toggle mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-stations" checked>
+                        <label class="form-check-label" for="show-stations">Show bike stations</label>
+                    </div>
+
+                    <!-- Per-user favourites. Needs a login. The map itself stays public. -->
+                    <div class="card mb-3" id="my-favourites-card">
+                        <div class="card-body">
+                            <h2 class="h6 card-title">My favourites</h2>
+                            <div id="my-fav-guest">
+                                <p class="small mb-2">Log in to star stations and keep your own list.</p>
+                                <a class="btn btn-success btn-sm me-1" href="{% url 'login' %}?next=/">Log in</a>
+                                <a class="btn btn-outline-secondary btn-sm" href="{% url 'register' %}">Register</a>
+                            </div>
+                            <div id="my-fav-user" hidden>
+                                <p class="small text-muted mb-2" id="my-fav-who"></p>
+                                <p class="small mb-2" id="my-fav-empty" hidden>No favourites yet. Tap a station on the map, then the star.</p>
+                                <ul id="my-fav-list" class="list-group list-group-flush"></ul>
+                            </div>
+                            <p id="my-fav-error" class="small text-danger mt-2 mb-0" role="alert"></p>
                         </div>
                     </div>
 
-            <!-- Per-user favourites. Needs a login. The map itself stays public. -->
-            <div class="card mb-3" id="my-favourites-card">
-                <div class="card-body">
-                    <h2 class="h5 card-title">My favourites</h2>
-                    <div id="my-fav-guest">
-                        <p class="small mb-2">Log in to star stations and keep your own list.</p>
-                        <a class="btn btn-success btn-sm me-1" href="{% url 'login' %}?next=/">Log in</a>
-                        <a class="btn btn-outline-secondary btn-sm" href="{% url 'register' %}">Register</a>
-                    </div>
-                    <div id="my-fav-user" hidden>
-                        <p class="small text-muted mb-2" id="my-fav-who"></p>
-                        <p class="small mb-2" id="my-fav-empty" hidden>No favourites yet. Tap a station on the map, then the star.</p>
-                        <ul id="my-fav-list" class="list-group list-group-flush"></ul>
-                    </div>
-                    <p id="my-fav-error" class="small text-danger mt-2 mb-0" role="alert"></p>
-                </div>
-            </div>
-
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h2 class="h5 card-title">Search</h2>
-                    <p class="small text-muted">Click the map to find stations near that point.</p>
-                    <label class="form-label" for="distance-km">Distance (km)</label>
-                    <input class="form-control form-control-sm mb-2" type="number" id="distance-km" min="0.1" max="5" step="0.1" value="0.5">
-                    <label class="form-label" for="min-bikes">Minimum free bikes</label>
-                    <input class="form-control form-control-sm mb-2" type="number" id="min-bikes" min="0" value="0">
-                    <label class="form-label" for="park-select">Park</label>
-                    <select class="form-select form-select-sm mb-2" id="park-select">
-                        <option value="">Choose a park</option>
-                    </select>
-                    <div class="d-flex gap-2">
-                        <button class="btn btn-success btn-sm" type="button" id="park-search">Show park</button>
-                        <button class="btn btn-outline-secondary btn-sm" type="button" id="clear-search">Clear</button>
-                    </div>
-                    <p id="search-status" class="small mt-2 mb-0" role="status"></p>
-                    <ul id="search-results" class="small mt-2 mb-0 ps-3"></ul>
+                    <details id="station-notes" class="card panel-details">
+                        <summary>Station notes</summary>
+                        <div class="card-body pt-2">
+                            <form id="favourite-form">
+                                <label class="form-label" for="favourite-station">Station</label>
+                                <select class="form-select form-select-sm mb-2" id="favourite-station" required></select>
+                                <label class="form-label" for="favourite-nickname">Nickname</label>
+                                <input class="form-control form-control-sm mb-2" id="favourite-nickname" maxlength="50" required>
+                                <label class="form-label" for="favourite-notes">Notes</label>
+                                <input class="form-control form-control-sm mb-2" id="favourite-notes">
+                                <input type="hidden" id="favourite-id">
+                                <button class="btn btn-success btn-sm" type="submit" id="favourite-save">Save</button>
+                                <button class="btn btn-outline-secondary btn-sm d-none" type="button" id="favourite-cancel">Cancel</button>
+                            </form>
+                            <p id="favourite-error" class="small text-danger mt-2 mb-0" role="alert"></p>
+                            <ul id="favourite-list" class="list-group list-group-flush mt-3"></ul>
                         </div>
-                    </div>
-
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h2 class="h5 card-title">Station notes</h2>
-                    <form id="favourite-form">
-                        <label class="form-label" for="favourite-station">Station</label>
-                        <select class="form-select form-select-sm mb-2" id="favourite-station" required></select>
-                        <label class="form-label" for="favourite-nickname">Nickname</label>
-                        <input class="form-control form-control-sm mb-2" id="favourite-nickname" maxlength="50" required>
-                        <label class="form-label" for="favourite-notes">Notes</label>
-                        <input class="form-control form-control-sm mb-2" id="favourite-notes">
-                        <input type="hidden" id="favourite-id">
-                        <button class="btn btn-success btn-sm" type="submit" id="favourite-save">Save</button>
-                        <button class="btn btn-outline-secondary btn-sm d-none" type="button" id="favourite-cancel">Cancel</button>
-                    </form>
-                    <p id="favourite-error" class="small text-danger mt-2 mb-0" role="alert"></p>
-                    <ul id="favourite-list" class="list-group list-group-flush mt-3"></ul>
+                    </details>
                 </div>
-            </div>
 
-            <div class="card mb-3">
-                <div class="card-body">
-                    <h2 class="h5 card-title">Bus routes</h2>
+                <!-- TRANSPORT: bus route filter, bus and cycle layers -->
+                <div role="tabpanel" id="tabpanel-transport" class="panel-tabpanel" aria-labelledby="tab-transport" tabindex="0" hidden>
+                    <h2 class="h6">Bus routes</h2>
                     <p id="route-filter-status" class="small text-muted mb-2">Showing every route. Add a number to focus on a few.</p>
                     <label class="visually-hidden" for="route-filter-search">Add a bus route</label>
                     <div class="position-relative">
                         <input class="form-control form-control-sm" id="route-filter-search" placeholder="Add a route, such as 15A" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="route-suggestions" aria-autocomplete="list">
                         <div id="route-suggestions" class="route-suggestions" role="listbox" hidden></div>
                     </div>
-                    <div id="route-chips" class="route-chips mt-2"></div>
-                </div>
-            </div>
+                    <div id="route-chips" class="route-chips mt-2 mb-3"></div>
 
-            <div class="card">
-                <div class="card-body">
-                    <h2 class="h5 card-title">Layers</h2>
-                    <div class="form-check form-switch layer-toggle">
-                        <input class="form-check-input" type="checkbox" role="switch" id="show-stations" checked>
-                        <label class="form-check-label" for="show-stations">Bike stations</label>
-                    </div>
-                    <div class="form-check form-switch layer-toggle">
-                        <input class="form-check-input" type="checkbox" role="switch" id="show-lanes" checked>
-                        <label class="form-check-label" for="show-lanes">Cycle lanes</label>
-                    </div>
-                    <div class="form-check form-switch layer-toggle">
-                        <input class="form-check-input" type="checkbox" role="switch" id="show-parks" checked>
-                        <label class="form-check-label" for="show-parks">Parks</label>
-                    </div>
+                    <h2 class="h6 mt-3">Show on the map</h2>
                     <div class="form-check form-switch layer-toggle">
                         <input class="form-check-input" type="checkbox" role="switch" id="show-bus-routes" checked>
                         <label class="form-check-label" for="show-bus-routes">Bus routes</label>
@@ -159,21 +157,46 @@
                         <input class="form-check-input" type="checkbox" role="switch" id="show-bus-stops" checked>
                         <label class="form-check-label" for="show-bus-stops">Bus stops</label>
                     </div>
-                    <div class="form-check form-switch layer-toggle mb-3">
+                    <div class="form-check form-switch layer-toggle">
                         <input class="form-check-input" type="checkbox" role="switch" id="show-live-buses" checked>
                         <label class="form-check-label" for="show-live-buses">Live buses</label>
                     </div>
-                    <h3 class="h6">Legend</h3>
-                    <div><span class="legend-dot" style="background:#2e7d32"></span>5+ bikes free</div>
-                    <div><span class="legend-dot" style="background:#f9a825"></span>1–4 bikes free</div>
-                    <div><span class="legend-dot" style="background:#c62828"></span>No bikes free</div>
-                    <div><span class="legend-dot" style="background:#6a1b9a"></span>Search result</div>
-                    <div><span class="legend-line" style="background:#1565c0"></span>Cycle lane</div>
-                    <div><span class="legend-line" style="background:#ef6c00"></span>Lane through park</div>
-                    <div><span class="legend-line" style="background:#b71c1c"></span>Bus route</div>
-                    <div><span class="legend-dot" style="background:#37474f"></span>Bus stop</div>
-                    <div><span class="legend-dot" style="background:#0d47a1"></span>Live bus</div>
-                    <div><span class="legend-box" style="background:#66bb6a"></span>Park</div>
+                    <div class="form-check form-switch layer-toggle">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-lanes" checked>
+                        <label class="form-check-label" for="show-lanes">Cycle lanes</label>
+                    </div>
+                </div>
+
+                <!-- PLACES: parks, the map key and the totals -->
+                <div role="tabpanel" id="tabpanel-places" class="panel-tabpanel" aria-labelledby="tab-places" tabindex="0" hidden>
+                    <h2 class="h6">Parks</h2>
+                    <div class="form-check form-switch layer-toggle mb-2">
+                        <input class="form-check-input" type="checkbox" role="switch" id="show-parks" checked>
+                        <label class="form-check-label" for="show-parks">Show parks</label>
+                    </div>
+                    <label class="form-label" for="park-select">Stations and cycle lanes by a park</label>
+                    <select class="form-select form-select-sm mb-2" id="park-select">
+                        <option value="">Choose a park</option>
+                    </select>
+                    <button class="btn btn-success btn-sm" type="button" id="park-search">Show park</button>
+                    <p id="park-error" class="small text-danger mt-2 mb-0" role="alert"></p>
+
+                    <details class="card panel-details mt-3">
+                        <summary>Map key</summary>
+                        <div class="card-body pt-2">
+                            <div><span class="legend-dot" style="background:#2e7d32"></span>5+ bikes free</div>
+                            <div><span class="legend-dot" style="background:#f9a825"></span>1–4 bikes free</div>
+                            <div><span class="legend-dot" style="background:#c62828"></span>No bikes free</div>
+                            <div><span class="legend-dot" style="background:#6a1b9a"></span>Search result</div>
+                            <div><span class="legend-line" style="background:#1565c0"></span>Cycle lane</div>
+                            <div><span class="legend-line" style="background:#ef6c00"></span>Lane through park</div>
+                            <div><span class="legend-line" style="background:#b71c1c"></span>Bus route</div>
+                            <div><span class="legend-dot" style="background:#37474f"></span>Bus stop</div>
+                            <div><span class="legend-dot" style="background:#0d47a1"></span>Live bus</div>
+                            <div><span class="legend-box" style="background:#66bb6a"></span>Park</div>
+                        </div>
+                    </details>
+                    <p class="small text-muted mt-3 mb-0">{{ total_stations }} stations · {{ total_lanes }} lane segments · {{ total_parks }} parks · {{ total_bus_routes }} bus routes · {{ total_bus_stops }} bus stops</p>
                 </div>
             </div>
             </div><!-- /panel-body -->
@@ -201,6 +224,10 @@
     const parkStyle = { color: '#2e7d32', weight: 1, fillColor: '#66bb6a', fillOpacity: 0.35 };
     const searchCircle = L.circle([53.35, -6.26], { radius: 1, color: '#6a1b9a', weight: 1, fillOpacity: 0.08 });
     let searchMarker = null;
+    let userMarker = null;
+    let accuracyCircle = null;
+    const NEAR_ME_MAX_KM = 15;
+    const NEAR_ME_LIMIT = 5;
 
     function escapeHtml(text) {
         const div = document.createElement('div');
@@ -335,22 +362,121 @@
         return data;
     }
 
-    function setStatus(text) {
-        document.getElementById('search-status').textContent = text;
+    // ---- Results view: while a search result shows, the tabs are replaced by a short list and
+    // the unrelated map layers are hidden. Back restores both. ----
+    const resultsView = document.getElementById('results-view');
+    const tabsWrap = document.getElementById('panel-tabs-wrap');
+    const statusEl = document.getElementById('search-status');
+    let resultsMode = false;
+    let hiddenForResults = [];
+    let sheetBeforeResults = null;
+    const isPhone = () => window.matchMedia('(max-width: 767.98px)').matches;
+
+    // Bus stops, bus routes, live buses, cycle lanes and the all-stations layer bury the "you are here"
+    // marker, so they are taken off the map during a result and put back (only if they were on) afterwards.
+    function layersToDim() {
+        return [busRoutesLayer, lanesLayer, busStopsLayer, liveBusesLayer, stationsLayer];
     }
 
-    function showStationList(features) {
+    function setResultsMode(on, title) {
+        if (title) document.getElementById('results-title').textContent = title;
+        if (on === resultsMode) return;
+        resultsMode = on;
+        const focusWasInside = document.activeElement && (tabsWrap.contains(document.activeElement) || resultsView.contains(document.activeElement));
+        resultsView.hidden = !on;
+        tabsWrap.hidden = on;
+        if (on) {
+            hiddenForResults = layersToDim().filter((layer) => map.hasLayer(layer));
+            hiddenForResults.forEach((layer) => map.removeLayer(layer));
+            document.getElementById('panel-body').scrollTop = 0;
+            if (window.dbSheet && isPhone()) { sheetBeforeResults = window.dbSheet.get(); window.dbSheet.set('results'); }
+            if (focusWasInside) document.getElementById('results-title').focus({ preventScroll: true });
+        } else {
+            hiddenForResults.forEach((layer) => layer.addTo(map));
+            hiddenForResults = [];
+            resultStations.bringToFront();
+            if (window.dbSheet && isPhone() && window.dbSheet.get() === 'results') {
+                window.dbSheet.set(sheetBeforeResults && sheetBeforeResults !== 'results' ? sheetBeforeResults : 'half');
+            }
+            sheetBeforeResults = null;
+            if (focusWasInside && window.dbTabs) window.dbTabs.focusSelected();
+        }
+    }
+
+    // Status text for the results view. Showing text also opens the results view.
+    function setStatus(text, title) {
+        statusEl.textContent = text;
+        if (text) setResultsMode(true, title);
+    }
+
+    function nearestMessage(text) {
+        document.getElementById('nearest-msg').textContent = text || '';
+    }
+
+    function formatDistance(metres) {
+        if (metres == null) return '';
+        if (metres < 1000) return `${metres} m`;
+        return `${(metres / 1000).toFixed(1)} km`;
+    }
+
+    function flyToStation(feature) {
+        const [lng, lat] = feature.geometry.coordinates;
+        const openPopup = () => {
+            let match = null;
+            resultStations.eachLayer((layer) => { if (layer.feature && layer.feature.id === feature.id) match = layer; });
+            if (!match) {
+                stationsLayer.eachLayer((layer) => { if (layer.feature && layer.feature.id === feature.id) match = layer; });
+            }
+            if (match) match.openPopup();
+        };
+        // On a phone, shrink the sheet so the station is visible, but stay in the results view.
+        if (window.dbSheet && isPhone() && window.dbSheet.get() !== 'collapsed') window.dbSheet.set('collapsed');
+        map.flyTo([lat, lng], 17);
+        map.once('moveend', openPopup);
+        setTimeout(openPopup, 900);
+    }
+
+    // Compact result rows: name and distance on one line, bikes and free stands underneath.
+    function showStationList(features, limit) {
         const list = document.getElementById('search-results');
         list.replaceChildren();
-        features.slice(0, 8).forEach((feature) => {
+        features.slice(0, limit || 5).forEach((feature) => {
+            const p = feature.properties;
             const item = document.createElement('li');
-            const distance = feature.properties.distance_m == null ? '' : ` (${feature.properties.distance_m} m)`;
-            item.textContent = `${feature.properties.name}${distance}`;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'result-row';
+            const top = document.createElement('span');
+            top.className = 'result-top';
+            const name = document.createElement('span');
+            name.className = 'result-name';
+            name.textContent = p.name;
+            const dist = document.createElement('span');
+            dist.className = 'result-dist';
+            dist.textContent = formatDistance(p.distance_m);
+            top.append(name, dist);
+            const meta = document.createElement('span');
+            meta.className = 'result-meta';
+            const freeStands = p.bike_stands != null && p.available_bikes != null ? Math.max(0, p.bike_stands - p.available_bikes) : null;
+            const parts = [];
+            if (p.available_bikes != null) parts.push(`${p.available_bikes} bike${p.available_bikes === 1 ? '' : 's'}`);
+            if (freeStands != null) parts.push(`${freeStands} free stand${freeStands === 1 ? '' : 's'}`);
+            meta.textContent = parts.join(' · ');
+            button.append(top, meta);
+            button.setAttribute('aria-label', `${p.name}, ${[formatDistance(p.distance_m), ...parts].filter(Boolean).join(', ')}. Show on the map`);
+            button.addEventListener('click', () => flyToStation(feature));
+            item.appendChild(button);
             list.appendChild(item);
         });
     }
 
-    function clearSearch() {
+    function clearLocationLayers() {
+        if (userMarker) { map.removeLayer(userMarker); userMarker = null; }
+        if (accuracyCircle) { map.removeLayer(accuracyCircle); accuracyCircle = null; }
+    }
+
+    // keepView: a new search is about to replace this one, so stay in the results view (no layer flicker).
+    function clearSearch(keepView) {
         resultStations.clearLayers();
         resultLanes.clearLayers();
         map.removeLayer(searchCircle);
@@ -358,15 +484,41 @@
             map.removeLayer(searchMarker);
             searchMarker = null;
         }
+        clearLocationLayers();
         parksLayer.setStyle(parkStyle);
         document.getElementById('search-results').replaceChildren();
         document.getElementById('park-select').value = '';
-        setStatus('');
+        document.getElementById('park-error').textContent = '';
+        document.getElementById('use-map-centre').hidden = true;
+        nearestMessage('');
+        statusEl.textContent = '';
+        if (keepView !== true) setResultsMode(false);
+    }
+
+    function markPoint(lat, lng, accuracy) {
+        searchMarker = L.circleMarker([lat, lng], {
+            radius: 8, color: '#0d47a1', weight: 3, fillColor: '#42a5f5', fillOpacity: 1
+        }).addTo(map);
+        searchMarker.bindPopup(accuracy != null ? 'You are here' : 'Search point');
+        if (accuracy != null && accuracy > 0) {
+            accuracyCircle = L.circle([lat, lng], {
+                radius: accuracy, color: '#1565c0', weight: 1, fillColor: '#42a5f5', fillOpacity: 0.15
+            }).addTo(map);
+        }
+        searchMarker.bringToFront();
+    }
+
+    // Fit the map to the result, leaving room for the bottom sheet on a phone.
+    function fitResult(points, maxZoom) {
+        const sheet = isPhone() ? (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sheet-h')) || 0) : 0;
+        map.fitBounds(L.latLngBounds(points), {
+            paddingTopLeft: [40, 40], paddingBottomRight: [40, sheet + 30], maxZoom
+        });
     }
 
     async function searchNearby(lat, lng) {
         const km = document.getElementById('distance-km').value || '0.5';
-        clearSearch();
+        clearSearch(true);
         searchMarker = L.circleMarker([lat, lng], {
             radius: 6, color: '#6a1b9a', fillColor: '#6a1b9a', fillOpacity: 1
         }).addTo(map);
@@ -380,18 +532,19 @@
         ]);
         resultStations.addData(data);
         resultStations.bringToFront();
-        showStationList(data.features);
-        const routeNames = routes.features.slice(0, 8).map((feature) => feature.properties.short_name).join(', ');
-        setStatus(`${data.features.length} stations, ${routes.features.length} bus routes, ${buses.features.length} live buses within ${km} km. ${routeNames}`);
+        showStationList(data.features, 8);
+        setStatus(`${data.features.length} station${data.features.length === 1 ? '' : 's'} within ${km} km · ${routes.features.length} bus route${routes.features.length === 1 ? '' : 's'} · ${buses.features.length} live bus${buses.features.length === 1 ? '' : 'es'} nearby`, 'Near this point');
+        if (window.dbSheet && isPhone()) window.dbSheet.set('results');
     }
 
     async function searchPark() {
         const parkId = document.getElementById('park-select').value;
+        const parkName = document.getElementById('park-select').selectedOptions[0]?.text || 'the park';
         if (!parkId) {
-            setStatus('Choose a park first.');
-                        return;
+            document.getElementById('park-error').textContent = 'Choose a park first.';
+            return;
         }
-        clearSearch();
+        clearSearch(true);
         document.getElementById('park-select').value = parkId;
         parksLayer.eachLayer((layer) => {
             if (String(layer.feature.id) === parkId) {
@@ -406,8 +559,82 @@
         resultStations.addData(stations);
         resultLanes.addData(lanes);
         resultStations.bringToFront();
-        showStationList(stations.features);
-        setStatus(`${stations.features.length} stations within 200 m, ${lanes.features.length} lane segments crossing the park.`);
+        showStationList(stations.features, 8);
+        setStatus(`${stations.features.length} station${stations.features.length === 1 ? '' : 's'} within 200 m · ${lanes.features.length} lane segment${lanes.features.length === 1 ? '' : 's'} cross the park`, `Near ${parkName}`);
+        if (window.dbSheet && isPhone()) window.dbSheet.set('results');
+    }
+
+    // Asks /api/stations/nearby/ for the closest stations. Location is sent only
+    // in that request, and is not stored. Used by "Nearest stations to me" and
+    // by "Use the map centre instead".
+    async function showNearestStations(lat, lng, options) {
+        const accuracy = options && options.accuracy;
+        const offerCentre = options && options.offerCentre;
+        const min = minBikes();
+        clearSearch(true);
+        const data = await fetchJson(
+            `/api/stations/nearby/?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&distance=${NEAR_ME_MAX_KM}&min_bikes=${min}&limit=${NEAR_ME_LIMIT}`
+        );
+        const closest = data.features[0];
+        const far = !closest || closest.properties.distance_m > NEAR_ME_MAX_KM * 1000;
+        if (far && offerCentre) {
+            // Stay on the Bikes tab and say so politely, right under the button.
+            clearSearch();
+            nearestMessage('You look more than 15 km from the Dublin Bikes stations, so a list from here would not help. You can use the centre of the map instead, or tap a point in Dublin.');
+            document.getElementById('use-map-centre').hidden = false;
+            return;
+        }
+        markPoint(lat, lng, accuracy);
+        resultStations.addData(data);
+        resultStations.bringToFront();
+        searchMarker.bringToFront();
+        showStationList(data.features, NEAR_ME_LIMIT);
+        const title = accuracy != null ? 'Nearest to you' : 'Nearest to the map centre';
+        if (!data.features.length) {
+            setStatus('No stations found in that area. Try a lower minimum of bikes.', title);
+        } else {
+            setStatus(`${data.features.length} closest station${data.features.length === 1 ? '' : 's'}${min > 0 ? `, at least ${min} bike${min == 1 ? '' : 's'} free` : ''}`, title);
+        }
+        if (window.dbSheet && isPhone()) window.dbSheet.set('results');
+        const points = data.features.map((feature) => [feature.geometry.coordinates[1], feature.geometry.coordinates[0]]);
+        points.push([lat, lng]);
+        fitResult(points, 16);
+    }
+
+    function locateErrorMessage(error) {
+        if (!error || error.code === 1) {
+            return 'Location permission was denied. You can tap the map to search, or allow location in the browser settings and try again.';
+        }
+        if (error.code === 2) {
+            return 'Your location is not available right now. You can tap the map instead, or try again in a moment.';
+        }
+        if (error.code === 3) {
+            return 'The location request timed out. Check that location is on, or tap the map instead.';
+        }
+        return 'Your location could not be read. You can tap the map instead.';
+    }
+
+    function findNearestToMe() {
+        const button = document.getElementById('nearest-me');
+        if (!navigator.geolocation) {
+            nearestMessage('This browser cannot read your location. You can tap the map instead.');
+            return;
+        }
+        nearestMessage('Asking for your location…');
+        button.disabled = true;
+        button.setAttribute('aria-busy', 'true');
+        document.getElementById('use-map-centre').hidden = true;
+        const done = () => { button.disabled = false; button.removeAttribute('aria-busy'); };
+        navigator.geolocation.getCurrentPosition(
+            (position) => {
+                const { latitude, longitude, accuracy } = position.coords;
+                showNearestStations(latitude, longitude, { accuracy, offerCentre: true })
+                    .catch((error) => nearestMessage(error.message))
+                    .finally(done);
+            },
+            (error) => { nearestMessage(locateErrorMessage(error)); done(); },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
     }
 
     async function loadStations() {
@@ -507,7 +734,7 @@
         try {
             await searchNearby(event.latlng.lat, event.latlng.lng);
             } catch (error) {
-            setStatus(error.message);
+            setStatus(error.message, 'Search');
         }
     });
 
@@ -531,16 +758,24 @@
         button.addEventListener('click', () => {
             resetFavouriteForm();
             document.getElementById('favourite-station').value = button.dataset.id;
+            setResultsMode(false);   // the notes form lives on the Bikes tab, not in the results view
+            document.getElementById('station-notes').open = true;
             document.getElementById('favourite-nickname').focus();
         });
     });
 
     document.getElementById('park-search').addEventListener('click', () => {
-        searchPark().catch((error) => setStatus(error.message));
+        searchPark().catch((error) => { document.getElementById('park-error').textContent = error.message; });
     });
     document.getElementById('clear-search').addEventListener('click', clearSearch);
+    document.getElementById('nearest-me').addEventListener('click', findNearestToMe);
+    document.getElementById('use-map-centre').addEventListener('click', () => {
+        const centre = map.getCenter();
+        showNearestStations(centre.lat, centre.lng, { offerCentre: false })
+            .catch((error) => nearestMessage(error.message));
+    });
     document.getElementById('min-bikes').addEventListener('change', () => {
-        loadStations().catch((error) => setStatus(error.message));
+        loadStations().catch((error) => nearestMessage(error.message));
     });
     document.getElementById('favourite-form').addEventListener('submit', saveFavourite);
     document.getElementById('favourite-cancel').addEventListener('click', resetFavouriteForm);
@@ -818,6 +1053,6 @@
         loadLiveBuses(),
         loadStations(),
         loadFavourites()
-    ]).catch((error) => setStatus(error.message));
+    ]).catch((error) => nearestMessage(error.message));
     </script>
 {% endblock %}

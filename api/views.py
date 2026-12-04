@@ -3,7 +3,7 @@ import os
 from datetime import datetime, timedelta, timezone as dt_timezone
 
 import requests
-from django.contrib.gis.db.models.functions import Distance
+from django.contrib.gis.db.models.functions import Distance, Transform
 from django.contrib.gis.geos import Point
 from django.contrib.gis.measure import D
 from django.db.models import Max
@@ -27,6 +27,74 @@ from .serializers import (
     ParkSerializer,
     StationSerializer,
 )
+
+
+# UTM zone 29N. Ireland is in this zone, and the units are metres.
+NEARBY_SRID = 32629
+
+
+def parse_point(request):
+    """Read lat and lng from the query string. Both are required and must be valid WGS84 values."""
+    lat = request.query_params.get('lat')
+    lng = request.query_params.get('lng')
+    if lat in (None, '') or lng in (None, ''):
+        return None, Response(
+            {'error': 'lat and lng parameters are required'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    try:
+        lat_f, lng_f = float(lat), float(lng)
+    except (ValueError, TypeError):
+        return None, Response(
+            {'error': 'Invalid coordinates or distance'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180):
+        return None, Response(
+            {'error': 'Invalid coordinates or distance'},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return Point(lng_f, lat_f, srid=4326), None
+
+
+def parse_limit(request):
+    """Optional ?limit=N, capped at 100. None means return every match."""
+    raw = request.query_params.get('limit')
+    if raw in (None, ''):
+        return None
+    limit = int(raw)
+    if limit < 1:
+        raise ValueError('limit must be a positive integer')
+    return min(limit, 100)
+
+
+def within_metres(queryset, field, geometry, metres):
+    """Rows whose `field` is within `metres` of `geometry`, using PostGIS ST_DWithin.
+
+    The geometry columns are SRID 4326 (degrees). Django's dwithin lookup on
+    4326 geometry only accepts a numeric degree distance, not a D() object:
+    `location__dwithin=(point, D(km=1))` raises ValueError, and converting
+    kilometres to degrees is inaccurate (a degree of longitude shrinks with
+    latitude, so a search would miss stations east or west of the point).
+
+    Both the stored field and the search geometry are transformed to EPSG:32629
+    (UTM zone 29N, metres) so dwithin can use a metre distance. Results are
+    still annotated and ordered by Distance() on the original 4326 field, which
+    Django computes on the spheroid (metres). For distances of a few kilometres
+    in Dublin the planar and spheroid figures match the previous distance_lte
+    results.
+    """
+    if metres < 0:
+        raise ValueError('distance must be zero or greater')
+    projected = geometry.clone()
+    if projected.srid is None:
+        projected.srid = 4326
+    projected.transform(NEARBY_SRID)
+    alias = f'{field}_utm'
+    return queryset.annotate(**{alias: Transform(field, NEARBY_SRID)}).filter(
+        **{f'{alias}__dwithin': (projected, D(m=metres))}
+    ).annotate(distance=Distance(field, geometry)).order_by('distance')
+
 
 # Greater Dublin. The NTA feed also includes buses outside this box.
 DUBLIN_SOUTH, DUBLIN_WEST, DUBLIN_NORTH, DUBLIN_EAST = 53.20, -6.55, 53.63, -6.05
@@ -58,25 +126,19 @@ class StationViewSet(viewsets.ReadOnlyModelViewSet):
     @action(detail=False, methods=['get'])
     def nearby(self, request):
         """Stations within distance km of a point. Default 1 km."""
-        lat = request.query_params.get('lat')
-        lng = request.query_params.get('lng')
-        if not lat or not lng:
-            return Response(
-                {'error': 'lat and lng parameters are required'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        point, error = parse_point(request)
+        if error:
+            return error
         try:
-            point = Point(float(lng), float(lat), srid=4326)
             distance_km = float(request.query_params.get('distance', 1))
-            stations = self.get_queryset().filter(
-                location__distance_lte=(point, D(km=distance_km))
-            ).annotate(
-                distance=Distance('location', point)
-            ).order_by('distance')
+            limit = parse_limit(request)
+            stations = within_metres(self.get_queryset(), 'location', point, distance_km * 1000)
+            if limit is not None:
+                stations = stations[:limit]
             return Response(self.get_serializer(stations, many=True).data)
         except (ValueError, TypeError):
             return Response(
-                {'error': 'Invalid coordinates or distance'},
+                {'error': 'Invalid coordinates, distance or limit'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -106,11 +168,7 @@ class StationViewSet(viewsets.ReadOnlyModelViewSet):
                 {'error': 'Invalid distance'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        stations = self.get_queryset().filter(
-            location__distance_lte=(park.area, D(m=distance_m))
-        ).annotate(
-            distance=Distance('location', park.area)
-        ).order_by('distance')
+        stations = within_metres(self.get_queryset(), 'location', park.area, distance_m)
         return Response(self.get_serializer(stations, many=True).data)
 
 
@@ -144,21 +202,12 @@ class BusRouteViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False, methods=['get'])
     def near(self, request):
-        lat = request.query_params.get('lat')
-        lng = request.query_params.get('lng')
-        if not lat or not lng:
-            return Response(
-                {'error': 'lat and lng parameters are required'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        point, error = parse_point(request)
+        if error:
+            return error
         try:
-            point = Point(float(lng), float(lat), srid=4326)
             distance_km = float(request.query_params.get('distance', 0.5))
-            routes = BusRoute.objects.filter(
-                path__distance_lte=(point, D(km=distance_km))
-            ).annotate(
-                distance=Distance('path', point)
-            ).order_by('distance')
+            routes = within_metres(BusRoute.objects.all(), 'path', point, distance_km * 1000)
             return Response(self.get_serializer(routes, many=True).data)
         except (ValueError, TypeError):
             return Response(
@@ -243,21 +292,12 @@ class BusVehicleViewSet(viewsets.ReadOnlyModelViewSet):
 
     @action(detail=False, methods=['get'])
     def nearby(self, request):
-        lat = request.query_params.get('lat')
-        lng = request.query_params.get('lng')
-        if not lat or not lng:
-            return Response(
-                {'error': 'lat and lng parameters are required'},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        point, error = parse_point(request)
+        if error:
+            return error
         try:
-            point = Point(float(lng), float(lat), srid=4326)
             distance_km = float(request.query_params.get('distance', 0.5))
-            buses = self.get_queryset().filter(
-                location__distance_lte=(point, D(km=distance_km))
-            ).annotate(
-                distance=Distance('location', point)
-            ).order_by('distance')
+            buses = within_metres(self.get_queryset(), 'location', point, distance_km * 1000)
             return Response(self.get_serializer(buses, many=True).data)
         except (ValueError, TypeError):
             return Response(

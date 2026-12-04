@@ -4,7 +4,7 @@
 // - Live buses (/api/bus-vehicles/) and every non-GET request are never cached.
 // - Part 3: login pages (/accounts/...), /api/me/ and /api/my-favourites/ are network only, never cached.
 //   The map page HTML is the same for everyone (login state is fetched from /api/me/), so caching it is safe.
-const CACHE = 'dublin-bike-v3';
+const CACHE = 'dublin-bike-v5';
 const DATA = ['/api/stations/', '/api/bus-routes/', '/api/bus-stops/', '/api/lanes/', '/api/parks/'];
 const CDN_HOSTS = ['unpkg.com', 'cdn.jsdelivr.net'];
 const SHELL = [

@@ -3,7 +3,7 @@
 Result: `https://<vm-ip>.sslip.io` served by Caddy (automatic Let's Encrypt certificate), Django on gunicorn, PostGIS private.
 Only ports 22, 80 and 443 are open. Postgres and pgAdmin are never published to the internet.
 Files used: `compose.prod.yaml`, `Caddyfile`, `.env` (made from `.env.prod.example`), `deploy/setup_vm.sh`.
-(`compose.azure.yaml`, `cloud-init.yaml` and `scripts/azure_up.sh` are the old Azure CLI route. The CLI login is blocked, so ignore them.)
+(`compose.azure.yaml` and `cloud-init.yaml` are the old Azure CLI route. The CLI login is blocked, so ignore them.)
 
 ## 1. Create the VM in the Azure portal
 

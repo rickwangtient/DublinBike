@@ -149,6 +149,37 @@ class CookieSettingsTests(TestCase):
 class ServiceWorkerTests(TestCase):
     def test_version_and_private_paths(self):
         text = self.client.get('/sw.js').content.decode()
-        self.assertIn('dublin-bike-v3', text)
+        self.assertIn('dublin-bike-v5', text)
         for prefix in ('/accounts/', '/api/me/', '/api/my-favourites/'):
             self.assertIn(prefix, text)
+
+
+class MapPanelTabsTests(TestCase):
+    """The side panel / bottom sheet is split into three tabs plus a results view."""
+
+    def test_tablist_tabs_and_panels(self):
+        html = self.client.get(reverse('dashboard_index')).content.decode()
+        self.assertEqual(html.count('role="tablist"'), 1)
+        self.assertEqual(html.count('role="tab"'), 3)
+        self.assertEqual(html.count('role="tabpanel"'), 3)
+        for name in ('bikes', 'transport', 'places'):
+            self.assertIn(f'id="tab-{name}"', html)
+            self.assertIn(f'aria-controls="tabpanel-{name}"', html)
+            self.assertIn(f'aria-labelledby="tab-{name}"', html)
+        # Only the first tab starts selected, and the results view starts hidden.
+        tablist = html.split('role="tablist"')[1].split('id="tabpanel-bikes"')[0]
+        self.assertEqual(tablist.count('aria-selected="true"'), 1)
+        self.assertEqual(tablist.count('aria-selected="false"'), 2)
+        self.assertIn('id="results-view"', html)
+
+    def test_controls_sit_on_the_right_tab(self):
+        html = self.client.get(reverse('dashboard_index')).content.decode()
+        bikes = html.split('id="tabpanel-bikes"')[1].split('id="tabpanel-transport"')[0]
+        transport = html.split('id="tabpanel-transport"')[1].split('id="tabpanel-places"')[0]
+        places = html.split('id="tabpanel-places"')[1]
+        for needle in ('id="nearest-me"', 'id="min-bikes"', 'id="show-stations"', 'id="my-favourites-card"', 'id="favourite-form"'):
+            self.assertIn(needle, bikes)
+        for needle in ('id="route-filter-search"', 'id="show-bus-routes"', 'id="show-bus-stops"', 'id="show-live-buses"', 'id="show-lanes"'):
+            self.assertIn(needle, transport)
+        for needle in ('id="show-parks"', 'id="park-select"', 'id="park-search"'):
+            self.assertIn(needle, places)

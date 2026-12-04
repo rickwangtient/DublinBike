@@ -94,3 +94,101 @@ class MyFavouritesApiTests(TestCase):
 
     def test_station_api_stays_public(self):
         self.assertEqual(self.client.get('/api/stations/').status_code, 200)
+
+
+class NearbyStationsApiTests(TestCase):
+    """Stations nearby: dwithin filter, distance order, limit, min_bikes, and validation."""
+
+    URL = '/api/stations/nearby/'
+
+    def setUp(self):
+        # 1 degree of latitude is about 111,320 m, so 0.00045 deg is about 50 m.
+        self.origin = (53.35, -6.26)
+        self.near = Station.objects.create(
+            station_id=101, name='Near Dock', address='1 Near St',
+            bike_stands=20, available_bikes=8,
+            location=Point(-6.26, 53.35 + 0.00045, srid=4326),
+        )
+        self.mid = Station.objects.create(
+            station_id=102, name='Mid Dock', address='2 Mid St',
+            bike_stands=16, available_bikes=0,
+            location=Point(-6.26, 53.35 + 0.0018, srid=4326),
+        )
+        self.far = Station.objects.create(
+            station_id=103, name='Far Dock', address='3 Far St',
+            bike_stands=12, available_bikes=4,
+            location=Point(-6.26, 53.35 + 0.018, srid=4326),
+        )
+        Station.objects.create(
+            station_id=199, name='Other City', address='Elsewhere',
+            bike_stands=10, available_bikes=10,
+            location=Point(-8.5, 51.9, srid=4326),
+        )
+
+    def nearby(self, **params):
+        return self.client.get(self.URL, params)
+
+    def names(self, response):
+        return [feature['properties']['name'] for feature in response.json()['features']]
+
+    def distances(self, response):
+        return [feature['properties']['distance_m'] for feature in response.json()['features']]
+
+    def test_missing_lat_or_lng_is_400(self):
+        self.assertEqual(self.nearby(lat=53.35).status_code, 400)
+        self.assertEqual(self.nearby(lng=-6.26).status_code, 400)
+        empty = self.nearby()
+        self.assertEqual(empty.status_code, 400)
+        self.assertIn('lat', empty.json()['error'])
+
+    def test_invalid_coordinates_are_400(self):
+        for params in (
+            {'lat': 'abc', 'lng': '-6.26'},
+            {'lat': '53.35', 'lng': 'abc'},
+            {'lat': '200', 'lng': '-6.26'},
+            {'lat': '-91', 'lng': '-6.26'},
+            {'lat': '53.35', 'lng': '190'},
+            {'lat': '53.35', 'lng': '-181'},
+        ):
+            with self.subTest(params=params):
+                response = self.nearby(**params)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('Invalid', response.json()['error'])
+
+    def test_invalid_distance_or_limit_is_400(self):
+        base = {'lat': '53.35', 'lng': '-6.26'}
+        for extra in ({'distance': 'nope'}, {'distance': '-1'}, {'limit': '0'}, {'limit': '-3'}, {'limit': 'abc'}):
+            with self.subTest(extra=extra):
+                response = self.nearby(**base, **extra)
+                self.assertEqual(response.status_code, 400)
+
+    def test_results_are_ordered_by_distance(self):
+        response = self.nearby(lat=53.35, lng=-6.26, distance=3)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.names(response), ['Near Dock', 'Mid Dock', 'Far Dock'])
+        distances = self.distances(response)
+        self.assertEqual(distances, sorted(distances))
+        self.assertTrue(40 <= distances[0] <= 70)
+        self.assertTrue(180 <= distances[1] <= 230)
+        self.assertTrue(1900 <= distances[2] <= 2100)
+
+    def test_distance_filter(self):
+        # Mid Dock is about 200 m away, so 0.1 km should only return Near Dock.
+        close = self.nearby(lat=53.35, lng=-6.26, distance=0.1)
+        self.assertEqual(self.names(close), ['Near Dock'])
+        wider = self.nearby(lat=53.35, lng=-6.26, distance=0.3)
+        self.assertEqual(self.names(wider), ['Near Dock', 'Mid Dock'])
+
+    def test_limit_returns_the_closest_n(self):
+        response = self.nearby(lat=53.35, lng=-6.26, distance=3, limit=2)
+        self.assertEqual(self.names(response), ['Near Dock', 'Mid Dock'])
+        self.assertEqual(len(response.json()['features']), 2)
+
+    def test_min_bikes_applies_to_nearby(self):
+        # Mid Dock has no bikes free, so it drops out but order is preserved.
+        response = self.nearby(lat=53.35, lng=-6.26, distance=3, min_bikes=1)
+        self.assertEqual(self.names(response), ['Near Dock', 'Far Dock'])
+
+    def test_limit_and_min_bikes_together(self):
+        response = self.nearby(lat=53.35, lng=-6.26, distance=3, min_bikes=1, limit=1)
+        self.assertEqual(self.names(response), ['Near Dock'])

@@ -133,3 +133,50 @@
 /* Star button in station popups */
 .star-station[aria-pressed="true"] { background: #ffc107; border-color: #ffc107; color: #000; }
 [data-bs-theme="dark"] .legend-dot, [data-bs-theme="dark"] .legend-line, [data-bs-theme="dark"] .legend-box { outline: 1px solid rgba(255, 255, 255, .35); }
+
+/* ---------- Tabs: Bikes / Transport / Places ---------- */
+.panel-tabs {
+    display: flex; gap: .25rem; padding: .25rem; margin: 0 0 .75rem;
+    background: var(--bs-secondary-bg); border-radius: 12px;
+    position: sticky; top: 0; z-index: 5;
+}
+.panel-tab {
+    flex: 1 1 0; min-height: 44px; border: 0; border-radius: 9px; background: transparent;
+    color: var(--bs-body-color); font-weight: 600; font-size: .95rem; padding: .35rem .25rem; white-space: nowrap;
+}
+.panel-tab:hover { background: var(--bs-tertiary-bg); }
+.panel-tab[aria-selected="true"] { background: var(--bs-body-bg); color: var(--bs-success-text-emphasis); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.panel-tabpanel:focus-visible { outline-offset: 4px; }
+.panel-tabpanel { padding-bottom: .5rem; }
+@media (min-width: 768px) {
+    .panel-tabs { top: 0; margin-top: 0; }
+    .map-panel { padding: .5rem; }
+}
+@media (max-width: 767.98px) {
+    .panel-tabs { margin-top: .25rem; }
+}
+
+/* Collapsible cards (station notes, map key) */
+.panel-details { margin-bottom: 1rem; }
+.panel-details > summary {
+    min-height: 44px; display: flex; align-items: center; padding: .5rem 1rem; cursor: pointer; font-weight: 600;
+    list-style-position: inside;
+}
+
+/* ---------- Results view (nearest stations, map taps, parks) ---------- */
+.results-view { padding-bottom: .5rem; }
+.results-head { display: flex; align-items: center; gap: .75rem; margin-bottom: .5rem; }
+.results-head .btn { flex: 0 0 auto; }
+.results-list { list-style: none; padding: 0; margin: 0; }
+.results-list li + li { border-top: 1px solid var(--bs-border-color); }
+.result-row {
+    width: 100%; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 0;
+    text-align: left; background: transparent; border: 0; padding: .4rem .25rem; color: var(--bs-body-color); border-radius: 8px;
+}
+.result-row:hover { background: var(--bs-tertiary-bg); }
+.result-top { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; }
+.result-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.result-dist { font-weight: 600; flex: 0 0 auto; color: var(--bs-success-text-emphasis); font-variant-numeric: tabular-nums; }
+.result-meta { font-size: .875rem; color: var(--bs-secondary-color); }
+#use-map-centre:not([hidden]) { display: flex; }
+#nearest-msg:empty { display: none; }

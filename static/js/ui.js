@@ -68,6 +68,52 @@
         });
     }
 
+    // ---------- Tabs (Bikes / Transport / Places) ----------
+    // Standard tab pattern: tablist > tab + tabpanel, arrow keys / Home / End move between tabs,
+    // and the last tab is remembered for this browser session (sessionStorage).
+    var TAB_KEY = 'dublinbike-tab';
+    var tabs = Array.prototype.slice.call(document.querySelectorAll('.panel-tab'));
+    function showTab(name, moveFocus) {
+        var found = false;
+        tabs.forEach(function (tab) {
+            var on = tab.dataset.tab === name;
+            found = found || on;
+            tab.setAttribute('aria-selected', String(on));
+            tab.tabIndex = on ? 0 : -1;
+            var panelEl = document.getElementById(tab.getAttribute('aria-controls'));
+            if (panelEl) panelEl.hidden = !on;
+            if (on && moveFocus) tab.focus();
+        });
+        if (found) { try { sessionStorage.setItem(TAB_KEY, name); } catch (e) { /* ignore */ } }
+        return found;
+    }
+    if (tabs.length) {
+        var tablist = document.querySelector('[role=tablist]');
+        tablist.addEventListener('click', function (event) {
+            var tab = event.target.closest('.panel-tab');
+            if (tab) showTab(tab.dataset.tab, false);
+        });
+        tablist.addEventListener('keydown', function (event) {
+            var index = tabs.indexOf(document.activeElement);
+            if (index < 0) return;
+            var next = null;
+            if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+            else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+            else if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = tabs.length - 1;
+            if (next === null) return;
+            event.preventDefault();
+            showTab(tabs[next].dataset.tab, true);
+        });
+        var saved = null;
+        try { saved = sessionStorage.getItem(TAB_KEY); } catch (e) { /* ignore */ }
+        showTab(saved || 'bikes', false);
+        window.dbTabs = {
+            show: function (name) { showTab(name, false); },
+            focusSelected: function () { var t = tabs.filter(function (x) { return x.getAttribute('aria-selected') === 'true'; })[0]; if (t) t.focus({ preventScroll: true }); }
+        };
+    }
+
     // ---------- Phone bottom sheet ----------
     var panel = document.getElementById('panel');
     var handle = document.getElementById('sheet-handle');
@@ -82,7 +128,15 @@
 
     function heights() {
         var vh = window.innerHeight;
-        return { collapsed: PEEK, half: Math.round(vh * 0.42), expanded: Math.round((vh - navHeight()) * 0.86) };
+        // "results" fits the short results list (header + up to 8 compact rows), never taller than 62% of the screen.
+        var rv = document.getElementById('results-view');
+        var wanted = rv && !rv.hidden ? PEEK + rv.scrollHeight + 24 : Math.round(vh * 0.42);
+        return {
+            collapsed: PEEK,
+            half: Math.round(vh * 0.42),
+            expanded: Math.round((vh - navHeight()) * 0.86),
+            results: Math.min(Math.max(wanted, PEEK + 140), Math.round(vh * 0.62))
+        };
     }
     function setHeight(px) { root.style.setProperty('--sheet-h', px + 'px'); }
 
@@ -97,7 +151,8 @@
         var hint = handle.querySelector('.sheet-hint');
         if (hint) hint.textContent = next === 'collapsed' ? 'Tap or drag up for layers, search and favourites' : 'Tap or drag to resize';
     }
-    function cycle() { setState(STATES[(STATES.indexOf(state) + 1) % STATES.length]); }
+    // From "results" a tap goes down to collapsed so the map can be seen.
+    function cycle() { setState(state === 'results' ? 'collapsed' : STATES[(STATES.indexOf(state) + 1) % STATES.length]); }
     window.dbSheet = { set: setState, get: function () { return state; } };
 
     function syncMode() {
@@ -152,8 +207,9 @@
     handle.addEventListener('pointercancel', endDrag);
     handle.addEventListener('click', function () { if (!suppressClick) cycle(); });
     handle.addEventListener('keydown', function (event) {
-        if (event.key === 'ArrowUp') { event.preventDefault(); setState(STATES[Math.min(STATES.indexOf(state) + 1, 2)]); }
-        if (event.key === 'ArrowDown') { event.preventDefault(); setState(STATES[Math.max(STATES.indexOf(state) - 1, 0)]); }
+        var at = state === 'results' ? 1 : STATES.indexOf(state);
+        if (event.key === 'ArrowUp') { event.preventDefault(); setState(STATES[Math.min(at + 1, 2)]); }
+        if (event.key === 'ArrowDown') { event.preventDefault(); setState(STATES[Math.max(at - 1, 0)]); }
     });
 
     // Open the sheet a little when a search produces results or an error, so the answer is not hidden.
@@ -164,7 +220,12 @@
     if (status) new MutationObserver(function () { if (status.textContent.trim()) reveal(); }).observe(status, { childList: true, characterData: true, subtree: true });
     // "Save favourite" in a popup focuses a form field inside the sheet. Open it first (capture phase, before the page's own handler).
     document.addEventListener('click', function (event) {
-        if (event.target.closest && event.target.closest('.save-station') && phone.matches) setState('expanded');
+        if (event.target.closest && event.target.closest('.save-station')) {
+            if (window.dbTabs) window.dbTabs.show('bikes');
+            var notes = document.getElementById('station-notes');
+            if (notes) notes.open = true;
+            if (phone.matches) setState('expanded');
+        }
     }, true);
 
     syncMode();

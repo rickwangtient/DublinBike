@@ -55,6 +55,10 @@ def main():
     status, data, count = features('/api/stations/nearby/?lat=53.3547&lng=-6.2795&distance=0.8')
     distances = [feature['properties'].get('distance_m') for feature in data.get('features', [])]
     check('nearby Grangegorman', status == 200 and count > 0 and distances[0] == min(distances), f'{count} stations, closest {distances[0] if distances else "n/a"} m')
+    limited = features('/api/stations/nearby/?lat=53.3547&lng=-6.2795&distance=0.8&limit=3')
+    check('nearby limit', limited[0] == 200 and limited[2] == 3 and limited[2] <= count)
+    bad = get_json('/api/stations/nearby/?lat=abc&lng=-6.26')
+    check('nearby rejects bad coordinates', bad[0] == 400)
 
     green = parks.get("St Stephen's Green")
     phoenix = parks.get('Phoenix Park')
@@ -95,7 +99,7 @@ def main():
     manifest = session.get(BASE + '/manifest.webmanifest', timeout=20)
     check('install manifest', manifest.status_code == 200 and manifest.json().get('display') == 'standalone')
     worker = session.get(BASE + '/sw.js', timeout=20)
-    check('service worker', worker.status_code == 200 and 'dublin-bike-v3' in worker.text)
+    check('service worker', worker.status_code == 200 and 'dublin-bike-v5' in worker.text)
 
     # Part 3. The map is public. Per-user favourites need a login.
     check('my favourites need a login (401)', session.get(BASE + '/api/my-favourites/', timeout=20).status_code == 401)
