@@ -4,6 +4,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.contrib.gis.geos import GEOSGeometry, MultiPolygon
+from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -33,6 +34,9 @@ class Command(BaseCommand):
         self.load_parks()
         self.load_bus_stops()
         self.load_bus_routes()
+        # Part 5: the saved file's bike counts are old, so refresh them from the live feed straight away.
+        # A feed outage only prints a warning; the file's numbers stay.
+        call_command('record_bikes', '--no-snapshot')
 
     def load_stations(self):
         # update_or_create keeps station rows, so saved favourites are not deleted

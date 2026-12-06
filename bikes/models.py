@@ -11,6 +11,9 @@ class Station(models.Model):
     address = models.CharField(max_length=200, blank=True)
     bike_stands = models.PositiveIntegerField()
     available_bikes = models.PositiveIntegerField(default=0)
+    # Part 5. Free docks and the time of the last live update (Dublin Bikes GBFS feed). Empty until the first update.
+    available_stands = models.PositiveIntegerField(null=True, blank=True)
+    live_updated_at = models.DateTimeField(null=True, blank=True)
     location = models.PointField(srid=4326)
 
     class Meta:
@@ -18,6 +21,27 @@ class Station(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class StationSnapshot(models.Model):
+    """Part 5. Bikes and free stands at one station at one time, recorded about every 5 minutes.
+
+    Every row of one recording run shares the same taken_at, so a city-wide total is a GROUP BY taken_at.
+    Used for the busiest-times charts (average by hour of day).
+    """
+
+    station = models.ForeignKey(Station, on_delete=models.CASCADE, related_name='snapshots')
+    taken_at = models.DateTimeField(db_index=True)
+    bikes = models.PositiveIntegerField()
+    stands = models.PositiveIntegerField()   # free docks at that time
+
+    class Meta:
+        ordering = ['-taken_at']
+        indexes = [models.Index(fields=['station', 'taken_at'], name='snapshot_station_time')]
+        constraints = [models.UniqueConstraint(fields=['station', 'taken_at'], name='unique_snapshot_per_run')]
+
+    def __str__(self):
+        return f'{self.station.name} {self.taken_at:%Y-%m-%d %H:%M} {self.bikes} bikes'
 
 
 class CycleLane(models.Model):

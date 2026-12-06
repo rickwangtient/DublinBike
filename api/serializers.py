@@ -13,7 +13,7 @@ class StationSerializer(GeoFeatureModelSerializer):
         geo_field = 'location'
         fields = [
             'id', 'station_id', 'name', 'address',
-            'bike_stands', 'available_bikes', 'distance_m',
+            'bike_stands', 'available_bikes', 'available_stands', 'live_updated_at', 'distance_m',
         ]
 
     def get_distance_m(self, obj):

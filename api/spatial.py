@@ -205,39 +205,27 @@ def straight_line_walk(start, end, distance_m):
     }
 
 
-# Live Dublin Bikes availability. JCDecaux publishes a public GBFS feed for Dublin (no key).
-STATION_STATUS_URL = os.environ.get(
-    'STATION_STATUS_URL', 'https://api.cyclocity.fr/contracts/dublin/gbfs/v2/station_status.json'
-)
-STATION_STATUS_TTL = 60  # seconds; the geofence polls, but the feed is only fetched once a minute
+# Live Dublin Bikes availability (bikes.live). The recorder service refreshes every 5 minutes;
+# the bike-alert endpoint also refreshes, at most once a minute, so alerts use fresh numbers.
+STATION_STATUS_TTL = 60  # seconds
 _station_status_fetched = [0.0]
 
 
 def refresh_station_status(timeout=8):
-    """Update Station.available_bikes from the live GBFS feed, at most once a minute.
+    """Update Station bikes/stands from the live GBFS feed, at most once a minute (no snapshot).
 
     Returns True if the database was updated. Any network or format error is ignored,
     so the geofence keeps working on the last known numbers.
     """
     import time
 
-    from bikes.models import Station
+    from bikes.live import STATION_STATUS_URL, LiveFeedError, apply_station_status, fetch_station_status
 
     if not STATION_STATUS_URL or time.monotonic() - _station_status_fetched[0] < STATION_STATUS_TTL:
         return False
     _station_status_fetched[0] = time.monotonic()
     try:
-        response = requests.get(STATION_STATUS_URL, timeout=timeout)
-        response.raise_for_status()
-        rows = response.json()['data']['stations']
-        live = {int(row['station_id']): int(row['num_bikes_available']) for row in rows}
-    except (requests.RequestException, ValueError, KeyError, TypeError):
+        apply_station_status(fetch_station_status(timeout=timeout))
+    except LiveFeedError:
         return False
-    changed = []
-    for station in Station.objects.filter(station_id__in=live.keys()):
-        bikes = max(0, live[station.station_id])
-        if station.available_bikes != bikes:
-            station.available_bikes = bikes
-            changed.append(station)
-    Station.objects.bulk_update(changed, ['available_bikes'])
     return True

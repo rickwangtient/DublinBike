@@ -1,11 +1,11 @@
 from django.contrib.gis import admin
 
-from .models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station, UserFavourite
+from .models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station, StationSnapshot, UserFavourite
 
 
 @admin.register(Station)
 class StationAdmin(admin.GISModelAdmin):
-    list_display = ['name', 'station_id', 'available_bikes', 'bike_stands']
+    list_display = ['name', 'station_id', 'available_bikes', 'available_stands', 'bike_stands', 'live_updated_at']
     search_fields = ['name', 'address']
 
 
@@ -45,3 +45,12 @@ class BusVehicleAdmin(admin.GISModelAdmin):
 @admin.register(UserFavourite)
 class UserFavouriteAdmin(admin.ModelAdmin):
     list_display = ['user', 'station', 'created_at']
+
+
+@admin.register(StationSnapshot)
+class StationSnapshotAdmin(admin.ModelAdmin):
+    """Part 5. Recorded availability history (read it, do not edit it)."""
+
+    list_display = ['station', 'taken_at', 'bikes', 'stands']
+    list_filter = ['taken_at']
+    date_hierarchy = 'taken_at'

@@ -174,7 +174,7 @@ class LiveStationStatusTests(SpatialFixture):
     def test_updates_bikes_from_feed(self):
         from api.spatial import refresh_station_status
         feed = {'data': {'stations': [{'station_id': '1', 'num_bikes_available': 9}, {'station_id': '77', 'num_bikes_available': 4}]}}
-        with mock.patch('api.spatial.requests.get') as get:
+        with mock.patch('bikes.live.requests.get') as get:
             get.return_value.json.return_value = feed
             get.return_value.raise_for_status.return_value = None
             self.assertTrue(refresh_station_status())
@@ -185,7 +185,7 @@ class LiveStationStatusTests(SpatialFixture):
 
     def test_feed_failure_keeps_old_numbers(self):
         from api.spatial import refresh_station_status
-        with mock.patch('api.spatial.requests.get', side_effect=requests.ConnectionError):
+        with mock.patch('bikes.live.requests.get', side_effect=requests.ConnectionError):
             self.assertFalse(refresh_station_status())
         self.near.refresh_from_db()
         self.assertEqual(self.near.available_bikes, 2)
