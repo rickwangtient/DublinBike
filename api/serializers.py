@@ -63,6 +63,31 @@ class BusStopSerializer(GeoFeatureModelSerializer):
         fields = ['id', 'stop_id', 'name']
 
 
+class BusStopNearbySerializer(GeoFeatureModelSerializer):
+    """Part 4. A bus stop in a location search: distance from the searched point and the routes that pass it.
+
+    routes comes from api.spatial.route_numbers_near (ST_DWithin 20 m of each route line),
+    because the stop data has no stop-to-route table. Only used for short lists (5 by default).
+    """
+
+    distance_m = serializers.SerializerMethodField()
+    routes = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BusStop
+        geo_field = 'location'
+        fields = ['id', 'stop_id', 'name', 'distance_m', 'routes']
+
+    def get_distance_m(self, obj):
+        distance = getattr(obj, 'distance', None)
+        return None if distance is None else round(distance.m)
+
+    def get_routes(self, obj):
+        from .spatial import route_numbers_near
+
+        return route_numbers_near(obj.location)
+
+
 class BusVehicleSerializer(GeoFeatureModelSerializer):
     """Part 2. One live bus."""
 

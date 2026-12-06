@@ -1,4 +1,5 @@
 # Based on Week 6 lab (api/views.py). nearby is the Week 6 proximity search.
+import json
 import os
 from datetime import datetime, timedelta, timezone as dt_timezone
 
@@ -6,7 +7,7 @@ import requests
 from django.contrib.gis.db.models.functions import Distance, Transform
 from django.contrib.gis.geos import Point
 from django.contrib.gis.measure import D
-from django.db.models import Max
+from django.db.models import Count, Max, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -17,8 +18,21 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from bikes.models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station, UserFavourite
+from .spatial import (
+    NEARBY_SRID,
+    AreaError,
+    buffered_area,
+    index_friendly_box,
+    natural_route_key,
+    osrm_walk,
+    parse_area,
+    refresh_station_status,
+    route_numbers_near,
+    straight_line_walk,
+)
 from .serializers import (
     BusRouteSerializer,
+    BusStopNearbySerializer,
     BusStopSerializer,
     BusVehicleSerializer,
     CycleLaneSerializer,
@@ -27,10 +41,6 @@ from .serializers import (
     ParkSerializer,
     StationSerializer,
 )
-
-
-# UTM zone 29N. Ireland is in this zone, and the units are metres.
-NEARBY_SRID = 32629
 
 
 def parse_point(request):
@@ -91,6 +101,9 @@ def within_metres(queryset, field, geometry, metres):
         projected.srid = 4326
     projected.transform(NEARBY_SRID)
     alias = f'{field}_utm'
+    # Part 4: && (bboverlaps) on the raw 4326 column first. That uses the GIST index,
+    # so PostGIS only transforms the rows inside the search box, not the whole table.
+    queryset = queryset.filter(**{f'{field}__bboverlaps': index_friendly_box(geometry, metres)})
     return queryset.annotate(**{alias: Transform(field, NEARBY_SRID)}).filter(
         **{f'{alias}__dwithin': (projected, D(m=metres))}
     ).annotate(distance=Distance(field, geometry)).order_by('distance')
@@ -172,6 +185,65 @@ class StationViewSet(viewsets.ReadOnlyModelViewSet):
         return Response(self.get_serializer(stations, many=True).data)
 
 
+    @action(detail=False, methods=['get'])
+    def geofence(self, request):
+        """Part 4. Bike alerts. Stations inside a radius of the user, with live bikes and alert flags.
+
+        ?lat=&lng= the watched position (GPS or a picked point). Required.
+        ?radius= metres to watch (default 500, 50 to 3000), found with ST_DWithin.
+        ?threshold= a station is "low" when it has fewer bikes than this (default 3).
+        ?zone= metres around a station that count as "at the station" (default 40, 10 to 200).
+        ?ids= optional comma-separated station ids the user starred, flagged as favourite.
+
+        Bike numbers are refreshed from the public Dublin Bikes GBFS feed at most once a minute.
+        The position is only used for this query; it is not stored or logged.
+        """
+        point, error = parse_point(request)
+        if error:
+            return error
+        try:
+            radius = float(request.query_params.get('radius', 500))
+            threshold = int(request.query_params.get('threshold', 3))
+            zone = float(request.query_params.get('zone', 40))
+            raw_ids = request.query_params.get('ids', '')
+            ids = {int(part) for part in raw_ids.split(',') if part.strip()} if raw_ids else set()
+            if not (50 <= radius <= 3000 and 0 <= threshold <= 40 and 10 <= zone <= 200 and len(ids) <= 100):
+                raise ValueError('out of range')
+        except (ValueError, TypeError):
+            return Response(
+                {'error': 'radius must be 50-3000 m, threshold 0-40, zone 10-200 m, ids a list of numbers'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        live = refresh_station_status()
+        stations = within_metres(Station.objects.all(), 'location', point, radius)[:50]
+        rows = []
+        for station in stations:
+            distance_m = round(station.distance.m)
+            rows.append({
+                'id': station.id,
+                'name': station.name,
+                'available_bikes': station.available_bikes,
+                'bike_stands': station.bike_stands,
+                'distance_m': distance_m,
+                'lat': station.location.y,
+                'lng': station.location.x,
+                'favourite': station.id in ids,
+                'low': station.available_bikes < threshold,
+                'in_zone': distance_m <= zone,
+            })
+        response = Response({
+            'radius_m': radius,
+            'threshold': threshold,
+            'zone_m': zone,
+            'live': live,
+            'stations': rows,
+            'in_zone': [row['id'] for row in rows if row['in_zone']],
+            'low': [row['id'] for row in rows if row['low']],
+        })
+        response['Cache-Control'] = 'no-store'
+        return response
+
+
 class CycleLaneViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = CycleLane.objects.all()
     serializer_class = CycleLaneSerializer
@@ -217,11 +289,50 @@ class BusRouteViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class BusStopViewSet(viewsets.ReadOnlyModelViewSet):
-    """Part 2. Every Dublin Bus stop as a GeoJSON point."""
+    """Part 2. Every Dublin Bus stop as a GeoJSON point.
+
+    Part 4 adds nearby and near_park, used by every location search on the map
+    (map tap, nearest to me, park search) to list bus stops next to the bike stations.
+    """
 
     queryset = BusStop.objects.all()
     serializer_class = BusStopSerializer
     pagination_class = None
+
+    @action(detail=False, methods=['get'])
+    def nearby(self, request):
+        """Stops within distance km of a point (ST_DWithin), nearest first, with the routes that pass each one.
+
+        ?lat=&lng= required. ?distance= km (default 0.5, max 5). ?limit= (default 5, max 100).
+        """
+        point, error = parse_point(request)
+        if error:
+            return error
+        try:
+            distance_km = float(request.query_params.get('distance', 0.5))
+            if not 0 <= distance_km <= 5:
+                raise ValueError('distance out of range')
+            limit = parse_limit(request) or 5
+            stops = within_metres(BusStop.objects.all(), 'location', point, distance_km * 1000)[:limit]
+        except (ValueError, TypeError):
+            return Response({'error': 'Invalid coordinates, distance or limit'}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(BusStopNearbySerializer(stops, many=True).data)
+
+    @action(detail=False, methods=['get'])
+    def near_park(self, request):
+        """Stops within distance metres of a park's edge (ST_DWithin on the polygon). Default 200 m, limit 5."""
+        park, error = parse_park(request)
+        if error:
+            return error
+        try:
+            distance_m = float(request.query_params.get('distance', 200))
+            if not 0 <= distance_m <= 5000:
+                raise ValueError('distance out of range')
+            limit = parse_limit(request) or 5
+        except (ValueError, TypeError):
+            return Response({'error': 'Invalid distance or limit'}, status=status.HTTP_400_BAD_REQUEST)
+        stops = within_metres(BusStop.objects.all(), 'location', park.area, distance_m)[:limit]
+        return Response(BusStopNearbySerializer(stops, many=True).data)
 
 
 def route_number(route_id):
@@ -345,5 +456,97 @@ def me(request):
         'authenticated': bool(user and user.is_authenticated),
         'username': user.get_username() if user and user.is_authenticated else '',
     })
+    response['Cache-Control'] = 'no-store'
+    return response
+
+
+@api_view(['POST'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def area_search(request):
+    """Part 4. Draw an area. Everything inside a drawn polygon, circle or corridor.
+
+    POST {"geometry": <GeoJSON Polygon | MultiPolygon | Point | LineString>, "buffer_m": 0..2000}
+    - Point + buffer_m is a circle, LineString + buffer_m a corridor, Polygon + buffer_m a grown polygon.
+    - The buffer is PostGIS ST_Buffer in UTM 29N metres: ST_Transform(ST_Buffer(ST_Transform(g, 32629), m), 4326).
+    - Stations and bus stops: ST_Within the area. Parks and bus routes: ST_Intersects.
+    - area_m2 is the buffered shape's area in UTM 29N metres, measured by GEOS in parse_area (also used for the size limit).
+    Anonymous and CSRF-free on purpose (read only, nothing is saved). Bad input is a 400 with a message.
+    """
+    try:
+        geometry, buffer_m, area_m2, outline = parse_area(request.data)
+    except AreaError as exc:
+        return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    area = buffered_area(geometry, buffer_m)
+    stations = Station.objects.filter(location__within=area).order_by('-available_bikes', 'name')
+    totals = stations.aggregate(count=Count('id'), bikes=Sum('available_bikes'), stands=Sum('bike_stands'))
+    stops = BusStop.objects.filter(location__within=area).order_by('name')
+    parks = Park.objects.filter(area__intersects=area).order_by('name')
+    routes = BusRoute.objects.filter(path__intersects=area)
+
+    bikes = totals['bikes'] or 0
+    stands = totals['stands'] or 0
+    return Response({
+        'buffer_m': buffer_m,
+        'area_m2': round(area_m2),
+        'area': json.loads(outline.geojson),  # the buffered shape, so the map outlines what was searched
+        'counts': {
+            'stations': totals['count'],
+            'bikes': bikes,
+            'stands': stands,
+            'free_stands': max(0, stands - bikes),
+            'bus_stops': stops.count(),
+            'bus_routes': routes.values('short_name').distinct().count(),
+            'parks': parks.count(),
+        },
+        'stations': StationSerializer(stations[:200], many=True).data,
+        'bus_stops': BusStopSerializer(stops[:300], many=True).data,
+        'parks': [{'id': park.id, 'name': park.name} for park in parks[:50]],
+        'bus_routes': sorted(set(routes.values_list('short_name', flat=True)), key=natural_route_key)[:60],
+    })
+
+
+@api_view(['GET'])
+@authentication_classes([])
+@permission_classes([AllowAny])
+def walking_route(request):
+    """Part 4. Walking route and time from a point to a station.
+
+    ?lat=&lng= start (required). ?station= station id, or ?to_lat=&to_lng= any end point.
+    Uses OSRM's foot profile (routing.openstreetmap.de, no key). If that fails or times out,
+    falls back to a straight line, with the distance from PostGIS ST_Distance on the spheroid
+    and a 5 km/h walking estimate. "source" says which one was used.
+    """
+    start, error = parse_point(request)
+    if error:
+        return error
+    station = None
+    station_id = request.query_params.get('station')
+    if station_id:
+        if not station_id.isdigit():
+            return Response({'error': 'station must be a station id'}, status=status.HTTP_400_BAD_REQUEST)
+        station = get_object_or_404(Station.objects.annotate(distance=Distance('location', start)), pk=station_id)
+        end, straight = station.location, station.distance.m
+    else:
+        try:
+            end = Point(float(request.query_params['to_lng']), float(request.query_params['to_lat']), srid=4326)
+        except (KeyError, ValueError, TypeError):
+            return Response({'error': 'Give station= or to_lat= and to_lng='}, status=status.HTTP_400_BAD_REQUEST)
+        if not (-90 <= end.y <= 90 and -180 <= end.x <= 180):
+            return Response({'error': 'Invalid end point'}, status=status.HTTP_400_BAD_REQUEST)
+        # Planar distance in UTM 29N metres (no station row to annotate here).
+        straight = start.transform(NEARBY_SRID, clone=True).distance(end.transform(NEARBY_SRID, clone=True))
+    if straight > 20000:
+        return Response({'error': 'That is more than 20 km away. Walking routes are for nearby stations.'},
+                        status=status.HTTP_400_BAD_REQUEST)
+    result = osrm_walk(start, end) or straight_line_walk(start, end, straight)
+    result['straight_line_m'] = round(straight)
+    if station:
+        result['station'] = {
+            'id': station.id, 'name': station.name,
+            'available_bikes': station.available_bikes, 'bike_stands': station.bike_stands,
+        }
+    response = Response(result)
     response['Cache-Control'] = 'no-store'
     return response

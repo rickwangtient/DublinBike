@@ -9,7 +9,9 @@ from .views import (
     CycleLaneViewSet,
     FavouriteStationViewSet,
     MyFavouriteViewSet,
+    area_search,
     me,
+    walking_route,
     ParkViewSet,
     StationViewSet,
 )
@@ -26,5 +28,7 @@ router.register(r'my-favourites', MyFavouriteViewSet, basename='my-favourite')  
 
 urlpatterns = [
     path('me/', me, name='api_me'),
+    path('area-search/', area_search, name='api_area_search'),  # Part 4
+    path('route/', walking_route, name='api_walking_route'),  # Part 4
     path('', include(router.urls)),
 ]
