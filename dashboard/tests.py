@@ -149,7 +149,7 @@ class CookieSettingsTests(TestCase):
 class ServiceWorkerTests(TestCase):
     def test_version_and_private_paths(self):
         text = self.client.get('/sw.js').content.decode()
-        self.assertIn('dublin-bike-v6', text)
+        self.assertIn('dublin-bike-v7', text)
         for prefix in ('/accounts/', '/api/me/', '/api/my-favourites/'):
             self.assertIn(prefix, text)
 
@@ -205,6 +205,71 @@ class Part4MapPageTests(TestCase):
 
     def test_service_worker_precaches_vendor_files(self):
         text = self.client.get('/sw.js').content.decode()
-        self.assertIn('dublin-bike-v6', text)
+        self.assertIn('dublin-bike-v7', text)
         self.assertIn('/static/vendor/geoman/leaflet-geoman.min.js', text)
         self.assertNotIn('unpkg.com', text)
+
+
+class Part5PageTests(TestCase):
+    """Heatmap switch, busiest-times chart, live-updated note, new theme colour and offline cache."""
+
+    def test_page_has_availability_controls_and_chart(self):
+        response = self.client.get(reverse('dashboard_index'))
+        for needle in ('id="show-heatmap"', 'role="switch"', 'id="city-busiest"', 'id="live-updated"',
+                       'id="chart-box"', 'id="chart-table"', '/static/js/insights.js', '#0b4f4a'):
+            self.assertContains(response, needle)
+
+    def test_service_worker_caches_insights(self):
+        text = self.client.get('/sw.js').content.decode()
+        self.assertIn('/static/js/insights.js', text)
+
+    def test_manifest_theme_colour(self):
+        data = self.client.get('/manifest.webmanifest').json()
+        self.assertEqual(data['theme_color'], '#0b4f4a')
+
+    def test_palette_variables_light_and_dark(self):
+        css = (Path(settings.BASE_DIR) / 'static' / 'css' / 'ui.css').read_text()
+        self.assertIn('--db-primary: #0f766e', css)
+        self.assertIn('--db-accent: #c2410c', css)
+        self.assertIn('[data-bs-theme="dark"]', css)
+
+    def test_recorder_service_in_production_compose(self):
+        compose = (Path(settings.BASE_DIR) / 'compose.prod.yaml').read_text()
+        self.assertIn('record_bikes --loop --interval 300', compose)
+        self.assertIn('TRUST_PROXY_HEADERS: "True"', compose)
+
+
+class ProductionSettingsTests(TestCase):
+    """DEBUG is off by default, there is no fallback secret key, and CORS is not open in production."""
+
+    def load(self, **overrides):
+        env = {k: v for k, v in os.environ.items() if k not in ('DEBUG', 'CORS_ALLOWED_ORIGINS', 'SECRET_KEY')}
+        env['SECRET_KEY'] = 'test-only-key'
+        env.update(overrides)
+        env = {k: v for k, v in env.items() if v is not None}
+        spec = importlib.util.spec_from_file_location('settings_probe2', Path(settings.BASE_DIR) / 'dublin_bike' / 'settings.py')
+        module = importlib.util.module_from_spec(spec)
+        with mock.patch.dict(os.environ, env, clear=True):
+            spec.loader.exec_module(module)
+        return module
+
+    def test_debug_defaults_off_and_cors_closed(self):
+        module = self.load()
+        self.assertFalse(module.DEBUG)
+        self.assertFalse(module.CORS_ALLOW_ALL_ORIGINS)
+        self.assertFalse(module.CORS_ALLOW_CREDENTIALS)
+        self.assertEqual(module.CORS_ALLOWED_ORIGINS, [])
+
+    def test_cors_allow_list_from_env(self):
+        module = self.load(CORS_ALLOWED_ORIGINS='https://a.example, https://b.example')
+        self.assertEqual(module.CORS_ALLOWED_ORIGINS, ['https://a.example', 'https://b.example'])
+
+    def test_development_keeps_open_cors(self):
+        module = self.load(DEBUG='True')
+        self.assertTrue(module.DEBUG)
+        self.assertTrue(module.CORS_ALLOW_ALL_ORIGINS)
+
+    def test_missing_secret_key_refuses_to_start(self):
+        from django.core.exceptions import ImproperlyConfigured
+        with self.assertRaises(ImproperlyConfigured):
+            self.load(SECRET_KEY=None)

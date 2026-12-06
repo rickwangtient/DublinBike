@@ -4,13 +4,69 @@
 :root {
     --db-nav-h: 60px;            /* fixed navbar height, used to size the phone map */
     --db-sheet-peek: 76px;       /* collapsed sheet height (handle + title) */
-    --db-focus: #0b5ed7;
-    --db-map-bg: #ddd;
+}
+
+/* ---------- Part 5 colour scheme: "Liffey" ----------
+   Deep teal primary (river and trees) with a warm copper accent (Dublin brick and doors).
+   Every pair below meets WCAG AA: white on --db-primary 5.5:1, white on --db-nav 9.4:1,
+   --db-primary-text on white 7.3:1, white on --db-accent 5.2:1; dark mode text on --bs-body-bg over 12:1. */
+:root, [data-bs-theme="light"] {
+    --db-primary: #0f766e;  --db-primary-hover: #115e59;  --db-primary-active: #134e4a;
+    --db-primary-text: #0f5f59;
+    --db-accent: #c2410c;   --db-accent-hover: #9a3412;   --db-accent-text: #9a3412;
+    --db-nav: #0b4f4a;
+    --db-focus: #c2410c;
+    --db-map-bg: #dde7e5;
+    --bs-body-bg: #ffffff;
+    --bs-tertiary-bg: #f2f7f6;  --bs-tertiary-bg-rgb: 242, 247, 246;
+    --bs-secondary-bg: #e2ecea; --bs-secondary-bg-rgb: 226, 236, 234;
+    --bs-border-color: #c9dad7;
+    --bs-link-color: #0f5f59; --bs-link-color-rgb: 15, 95, 89; --bs-link-hover-color: #134e4a; --bs-link-hover-color-rgb: 19, 78, 74;
+    --bs-success: #0f766e; --bs-success-rgb: 15, 118, 110;
+    --bs-success-text-emphasis: #0f5f59; --bs-success-bg-subtle: #d4efeb; --bs-success-border-subtle: #9dd6cd;
+    --bs-focus-ring-color: rgba(15, 118, 110, .3);
 }
 [data-bs-theme="dark"] {
-    --db-focus: #ffd54f;
-    --db-map-bg: #14181c;
+    --db-primary: #0f766e;  --db-primary-hover: #138a80;  --db-primary-active: #0d6b64;
+    --db-primary-text: #5eead4;
+    --db-accent: #c2410c;   --db-accent-hover: #ea580c;   --db-accent-text: #fdba74;
+    --db-nav: #0a2a28;
+    --db-focus: #fdba74;
+    --db-map-bg: #0d1716;
+    --bs-body-bg: #0d1716; --bs-body-bg-rgb: 13, 23, 22;
+    --bs-body-color: #e3eeec; --bs-body-color-rgb: 227, 238, 236;
+    --bs-secondary-color: rgba(227, 238, 236, .75);
+    --bs-tertiary-bg: #13211f;  --bs-tertiary-bg-rgb: 19, 33, 31;
+    --bs-secondary-bg: #1c2e2c; --bs-secondary-bg-rgb: 28, 46, 44;
+    --bs-border-color: #2e4744;
+    --bs-link-color: #5eead4; --bs-link-color-rgb: 94, 234, 212; --bs-link-hover-color: #99f6e4; --bs-link-hover-color-rgb: 153, 246, 228;
+    --bs-success-text-emphasis: #5eead4; --bs-success-bg-subtle: #0b3a36; --bs-success-border-subtle: #115e59;
+    --bs-focus-ring-color: rgba(94, 234, 212, .3);
 }
+/* Bootstrap buttons, switches and inputs pick up the palette. */
+.btn-success {
+    --bs-btn-color: #fff; --bs-btn-bg: var(--db-primary); --bs-btn-border-color: var(--db-primary);
+    --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--db-primary-hover); --bs-btn-hover-border-color: var(--db-primary-hover);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--db-primary-active); --bs-btn-active-border-color: var(--db-primary-active);
+    --bs-btn-disabled-color: #fff; --bs-btn-disabled-bg: var(--db-primary); --bs-btn-disabled-border-color: var(--db-primary);
+}
+.btn-outline-success {
+    --bs-btn-color: var(--db-primary-text); --bs-btn-border-color: var(--db-primary);
+    --bs-btn-hover-color: #fff; --bs-btn-hover-bg: var(--db-primary); --bs-btn-hover-border-color: var(--db-primary);
+    --bs-btn-active-color: #fff; --bs-btn-active-bg: var(--db-primary-active); --bs-btn-active-border-color: var(--db-primary-active);
+    --bs-btn-disabled-color: var(--db-primary-text); --bs-btn-disabled-border-color: var(--db-primary);
+}
+[data-bs-theme="dark"] .btn-outline-success { --bs-btn-border-color: #2dd4bf; }
+.btn-danger {
+    --bs-btn-bg: var(--db-accent); --bs-btn-border-color: var(--db-accent);
+    --bs-btn-hover-bg: var(--db-accent-hover); --bs-btn-hover-border-color: var(--db-accent-hover);
+    --bs-btn-active-bg: var(--db-accent-hover); --bs-btn-active-border-color: var(--db-accent-hover);
+}
+[data-bs-theme="dark"] .btn-danger { --bs-btn-hover-bg: #9a3412; --bs-btn-hover-border-color: #9a3412; }
+.form-check-input:checked { background-color: var(--db-primary); border-color: var(--db-primary); }
+.form-control:focus, .form-select:focus, .form-check-input:focus { border-color: #14b8a6; box-shadow: 0 0 0 .2rem var(--bs-focus-ring-color); }
+.text-danger { color: var(--db-accent-text) !important; }
+.leaflet-bar a { color: var(--db-primary-text); }
 
 /* ---------- Shared: focus, navbar, theme toggle ---------- */
 /* Bootstrap's d-flex and .btn display rules would otherwise beat the hidden attribute. */
@@ -22,8 +78,7 @@
 .skip-link { position: absolute; left: -999px; top: 0; z-index: 3000; background: var(--bs-body-bg); color: var(--bs-body-color); padding: .75rem 1rem; }
 .skip-link:focus { left: .5rem; top: .5rem; }
 
-.app-navbar { min-height: var(--db-nav-h); background-color: #146c43; }   /* white text on #146c43 is 6.3:1 */
-[data-bs-theme="dark"] .app-navbar { background-color: #0f3d2a; }
+.app-navbar { min-height: var(--db-nav-h); background-color: var(--db-nav); border-bottom: 3px solid var(--db-accent); }
 .app-navbar .btn, .app-navbar .navbar-brand { display: inline-flex; align-items: center; }
 .app-navbar .navbar-brand { min-height: 44px; }
 .nav-action { min-width: 44px; min-height: 44px; }
@@ -121,17 +176,18 @@
 [data-bs-theme="dark"] .leaflet-bar a, [data-bs-theme="dark"] .leaflet-bar a:hover { background: var(--bs-body-bg); color: var(--bs-body-color); border-bottom-color: var(--bs-border-color); }
 [data-bs-theme="dark"] .leaflet-bar { border: 1px solid var(--bs-border-color); box-shadow: none; }
 [data-bs-theme="dark"] .leaflet-control-attribution { background: rgba(33, 37, 41, .85); color: #ced4da; }
-[data-bs-theme="dark"] .leaflet-container a { color: #8ab4f8; }
+[data-bs-theme="dark"] .leaflet-container a { color: var(--bs-link-color); }
 [data-bs-theme="dark"] .leaflet-popup-content-wrapper { box-shadow: 0 3px 14px rgba(0, 0, 0, .7); }
 /* Brighter line colours on the dark map (CSS beats the SVG stroke attribute Leaflet sets). */
-[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#1565c0"] { stroke: #64b5f6; }
-[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#b71c1c"] { stroke: #ff6f60; }
-[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#2e7d32"] { stroke: #81c784; }
-[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#6a1b9a"] { stroke: #ce93d8; }
-[data-bs-theme="dark"] .bus-stop-cluster { background: #78909c; color: #0b0f12; }
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#2563eb"] { stroke: #60a5fa; }
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#be123c"] { stroke: #fb7185; }
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#15803d"] { stroke: #4ade80; }
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#c2410c"] { stroke: #fb923c; }
+[data-bs-theme="dark"] .leaflet-overlay-pane path[stroke="#0f766e"] { stroke: #2dd4bf; }
+[data-bs-theme="dark"] .bus-stop-cluster { background: #94a3b8; color: #0b1414; }
 
 /* Star button in station popups */
-.star-station[aria-pressed="true"] { background: #ffc107; border-color: #ffc107; color: #000; }
+.star-station[aria-pressed="true"] { background: #facc15; border-color: #facc15; color: #1c1917; }
 [data-bs-theme="dark"] .legend-dot, [data-bs-theme="dark"] .legend-line, [data-bs-theme="dark"] .legend-box { outline: 1px solid rgba(255, 255, 255, .35); }
 
 /* ---------- Tabs: Bikes / Transport / Places ---------- */
@@ -145,7 +201,7 @@
     color: var(--bs-body-color); font-weight: 600; font-size: .95rem; padding: .35rem .25rem; white-space: nowrap;
 }
 .panel-tab:hover { background: var(--bs-tertiary-bg); }
-.panel-tab[aria-selected="true"] { background: var(--bs-body-bg); color: var(--bs-success-text-emphasis); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.panel-tab[aria-selected="true"] { background: var(--bs-body-bg); color: var(--db-primary-text); box-shadow: inset 0 -3px 0 var(--db-accent), 0 1px 3px rgba(0, 0, 0, .25); }
 .panel-tabpanel:focus-visible { outline-offset: 4px; }
 .panel-tabpanel { padding-bottom: .5rem; }
 @media (min-width: 768px) {
@@ -184,14 +240,14 @@
 /* ---------- Part 4: bus stops in results, walking route, draw an area, bike alerts ---------- */
 .results-section {
     font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
-    color: var(--bs-secondary-color); margin: .75rem 0 .15rem;
+    color: var(--db-primary-text); margin: .75rem 0 .15rem;
 }
 /* A station row is the "show on map" button plus a 44px walking-route button. */
 .result-item { display: flex; align-items: center; gap: .5rem; }
 .result-item .result-row { flex: 1 1 auto; min-width: 0; }
 .result-walk { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .route-summary {
-    border: 1px solid var(--bs-border-color); border-left: 4px solid #6a1b9a; border-radius: .5rem;
+    border: 1px solid var(--bs-border-color); border-left: 4px solid var(--db-accent); border-radius: .5rem;
     padding: .5rem .75rem; margin: .25rem 0 .5rem; background: var(--bs-body-bg);
 }
 .draw-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
@@ -215,11 +271,11 @@
     pointer-events: auto; display: flex; align-items: flex-start; gap: .5rem;
     padding: .65rem .75rem; border-radius: .6rem; font-size: .9rem;
     background: var(--bs-body-bg); color: var(--bs-body-color);
-    border: 1px solid var(--bs-border-color); border-left: 5px solid #0d6efd;
+    border: 1px solid var(--bs-border-color); border-left: 5px solid var(--db-primary);
     box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
 }
 .app-toast span { flex: 1 1 auto; }
-.app-toast-alert { border-left-color: #ef6c00; }
+.app-toast-alert { border-left-color: var(--db-accent); }
 .app-toast .btn-close { flex: 0 0 auto; width: 44px; height: 44px; margin: -.6rem -.6rem -.6rem 0; background-size: .8rem; }
 [data-bs-theme="dark"] .app-toast .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
 @media (max-width: 767.98px) {
@@ -238,5 +294,29 @@
 #map.is-drawing { cursor: crosshair; }
 .route-summary .btn-outline-secondary { color: var(--bs-body-color); }
 /* Back / secondary buttons in the results view: readable on the dark panel (axe contrast). */
+/* Bootstrap keeps #6c757d text on outline-secondary in dark mode (3.9:1). Lighten it everywhere. */
+[data-bs-theme="dark"] .btn-outline-secondary { --bs-btn-color: #ced4da; --bs-btn-border-color: #adb5bd;
+  --bs-btn-hover-color: #fff; --bs-btn-hover-bg: #495057; --bs-btn-hover-border-color: #adb5bd;
+  --bs-btn-active-color: #fff; --bs-btn-active-bg: #495057; }
 [data-bs-theme="dark"] .results-head .btn-outline-secondary,
 [data-bs-theme="dark"] .route-summary .btn-outline-secondary { color: #ced4da; border-color: #adb5bd; }
+[data-bs-theme="dark"] .results-head .btn-outline-secondary:hover,
+[data-bs-theme="dark"] .results-head .btn-outline-secondary:active,
+[data-bs-theme="dark"] .route-summary .btn-outline-secondary:hover,
+[data-bs-theme="dark"] .route-summary .btn-outline-secondary:active { color: #fff; background-color: #495057; border-color: #adb5bd; }
+.results-head .btn-outline-secondary:hover, .route-summary .btn-outline-secondary:hover { color: #fff; background-color: #565e64; }
+
+/* ---------- Part 5: heatmap legend and busiest-times chart ---------- */
+.heat-legend { display: flex; flex-direction: column; gap: .2rem; font-size: .8rem; color: var(--bs-secondary-color); }
+.heat-scale { height: 10px; border-radius: 5px; background: linear-gradient(90deg, #b91c1c, #f59e0b, #14b8a6); }
+.heat-labels { display: flex; justify-content: space-between; }
+.chart-box { margin: .25rem 0 .75rem; padding: .6rem .75rem; border: 1px solid var(--bs-border-color); border-radius: .5rem; background: var(--bs-body-bg); }
+.busy-chart { width: 100%; height: auto; display: block; }
+.busy-chart .bar { fill: var(--db-primary); }
+.busy-chart .bar.now { fill: var(--db-accent); }
+.busy-chart .empty { fill: none; stroke: var(--bs-border-color); stroke-dasharray: 2 3; }
+.busy-chart .grid { stroke: var(--bs-border-color); stroke-width: 1; }
+.busy-chart .axis { fill: var(--bs-secondary-color); font-size: 10px; }
+[data-bs-theme="dark"] .busy-chart .bar { fill: #2dd4bf; }
+[data-bs-theme="dark"] .busy-chart .bar.now { fill: #fb923c; }
+.chart-box summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }

@@ -11,7 +11,7 @@
     function applyTheme(theme) {
         root.setAttribute('data-bs-theme', theme);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f3d2a' : '#146c43');
+        if (meta) meta.setAttribute('content', theme === 'dark' ? '#0a2a28' : '#0b4f4a');
         var button = document.getElementById('theme-toggle');
         if (button) {
             var dark = theme === 'dark';

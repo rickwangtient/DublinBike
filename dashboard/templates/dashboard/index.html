@@ -24,12 +24,12 @@
     .route-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
     .route-chip {
         display: inline-flex; align-items: center; gap: 0.2rem;
-        background: #37474f; color: #fff; border-radius: 999px;
+        background: #334155; color: #fff; border-radius: 999px;
         padding: 0.1rem 0.35rem 0.1rem 0.6rem; font-size: 0.85rem;
     }
     .route-chip button { border: 0; background: transparent; color: #fff; line-height: 1; padding: 0 0.2rem; }
     .bus-stop-cluster {
-        background: #37474f;
+        background: #334155;
         color: #fff;
         border: 2px solid #fff;
         border-radius: 50%;
@@ -68,6 +68,19 @@
                     <p class="small text-muted mb-2" id="route-source"></p>
                     <button type="button" class="btn btn-outline-secondary btn-sm" id="route-clear">Clear route</button>
                 </div>
+                <!-- Part 5. Busiest-times chart (average bikes by hour of day, from recorded snapshots). -->
+                <figure id="chart-box" class="chart-box" hidden>
+                    <figcaption id="chart-caption" class="small mb-2"></figcaption>
+                    <div id="chart-svg"></div>
+                    <p id="chart-note" class="small text-muted mt-2 mb-0"></p>
+                    <details class="mt-2">
+                        <summary class="small">Show the numbers</summary>
+                        <table class="table table-sm small mb-0 mt-1" id="chart-table">
+                            <thead><tr><th scope="col">Hour</th><th scope="col">Avg bikes</th><th scope="col">Avg free stands</th><th scope="col">Samples</th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </details>
+                </figure>
                 <p id="area-parks" class="small mb-1" hidden></p>
                 <h3 class="results-section" id="bikes-heading" hidden><span aria-hidden="true">🚲</span> Bikes</h3>
                 <ul id="search-results" class="results-list" aria-labelledby="bikes-heading"></ul>
@@ -93,6 +106,24 @@
                         Use the map centre instead
                     </button>
                     <p class="small text-muted mt-2 mb-3">Or tap anywhere on the map to see stations and bus stops near that point.</p>
+
+                    <!-- Part 5. Live availability: hexagon heatmap (PostGIS ST_HexagonGrid) and busiest times. -->
+                    <details id="availability" class="card panel-details">
+                        <summary><span aria-hidden="true">📈</span> Availability and busiest times</summary>
+                        <div class="card-body pt-2">
+                            <p id="live-updated" class="small text-muted mb-2" role="status">Bike numbers: loading…</p>
+                            <div class="form-check form-switch layer-toggle mb-1">
+                                <input class="form-check-input" type="checkbox" role="switch" id="show-heatmap">
+                                <label class="form-check-label" for="show-heatmap">Availability heatmap (hexagons)</label>
+                            </div>
+                            <div class="heat-legend mb-3" aria-hidden="true">
+                                <span class="heat-scale"></span>
+                                <span class="heat-labels"><span>Few bikes</span><span>Many bikes</span></span>
+                            </div>
+                            <button type="button" class="btn btn-outline-success w-100" id="city-busiest"><span aria-hidden="true">📊</span> City-wide busiest times</button>
+                            <p class="small text-muted mt-2 mb-0">For one station, tap it on the map and choose <strong>Busiest times</strong>.</p>
+                        </div>
+                    </details>
 
                     <!-- Part 4. Geofence / low-bike alerts. Opt in, stoppable, nothing is stored. -->
                     <details id="bike-alerts" class="card panel-details">
@@ -240,18 +271,19 @@
                     <details class="card panel-details mt-3">
                         <summary>Map key</summary>
                         <div class="card-body pt-2">
-                            <div><span class="legend-dot" style="background:#2e7d32"></span>5+ bikes free</div>
-                            <div><span class="legend-dot" style="background:#f9a825"></span>1–4 bikes free</div>
-                            <div><span class="legend-dot" style="background:#c62828"></span>No bikes free</div>
-                            <div><span class="legend-dot" style="background:#6a1b9a"></span>Search result</div>
-                            <div><span class="legend-line" style="background:#1565c0"></span>Cycle lane</div>
-                            <div><span class="legend-line" style="background:#ef6c00"></span>Lane through park</div>
-                            <div><span class="legend-line" style="background:#b71c1c"></span>Bus route</div>
-                            <div><span class="legend-dot" style="background:#37474f"></span>Bus stop</div>
-                            <div><span class="legend-dot" style="background:#37474f;outline:3px solid #ff8f00"></span>Bus stop in a result</div>
-                            <div><span class="legend-line" style="background:#6a1b9a"></span>Drawn area / walking route</div>
-                            <div><span class="legend-dot" style="background:#0d47a1"></span>Live bus</div>
-                            <div><span class="legend-box" style="background:#66bb6a"></span>Park</div>
+                            <div><span class="legend-dot" style="background:#0f766e"></span>5+ bikes free</div>
+                            <div><span class="legend-dot" style="background:#ca8a04"></span>1–4 bikes free</div>
+                            <div><span class="legend-dot" style="background:#b91c1c"></span>No bikes free</div>
+                            <div><span class="legend-dot" style="background:#c2410c"></span>Search result</div>
+                            <div><span class="legend-line" style="background:#2563eb"></span>Cycle lane</div>
+                            <div><span class="legend-line" style="background:#c2410c"></span>Lane through park</div>
+                            <div><span class="legend-line" style="background:#be123c"></span>Bus route</div>
+                            <div><span class="legend-dot" style="background:#334155"></span>Bus stop</div>
+                            <div><span class="legend-dot" style="background:#334155;outline:3px solid #c2410c"></span>Bus stop in a result</div>
+                            <div><span class="legend-line" style="background:#c2410c"></span>Drawn area / walking route</div>
+                            <div><span class="legend-box" style="background:linear-gradient(90deg,#b91c1c,#f59e0b,#14b8a6)"></span>Heatmap: share of docks with a bike</div>
+                            <div><span class="legend-dot" style="background:#7c3aed"></span>Live bus</div>
+                            <div><span class="legend-box" style="background:#4ade80"></span>Park</div>
                         </div>
                     </details>
                     <p class="small text-muted mt-3 mb-0">{{ total_stations }} stations · {{ total_lanes }} lane segments · {{ total_parks }} parks · {{ total_bus_routes }} bus routes · {{ total_bus_stops }} bus stops</p>
@@ -292,8 +324,8 @@
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
     }).addTo(map);
 
-    const parkStyle = { color: '#2e7d32', weight: 1, fillColor: '#66bb6a', fillOpacity: 0.35 };
-    const searchCircle = L.circle([53.35, -6.26], { radius: 1, color: '#6a1b9a', weight: 1, fillOpacity: 0.08 });
+    const parkStyle = { color: '#15803d', weight: 1, fillColor: '#4ade80', fillOpacity: 0.3 };
+    const searchCircle = L.circle([53.35, -6.26], { radius: 1, color: '#c2410c', weight: 1, fillOpacity: 0.08 });
     let searchMarker = null;
     let userMarker = null;
     let accuracyCircle = null;
@@ -307,9 +339,9 @@
     }
 
     function stationColour(bikes) {
-        if (bikes === 0) return '#c62828';
-        if (bikes < 5) return '#f9a825';
-        return '#2e7d32';
+        if (bikes === 0) return '#b91c1c';
+        if (bikes < 5) return '#ca8a04';
+        return '#0f766e';
     }
 
     // Per-user favourites (needs a login). `me` and `myFavourites` are filled in further down.
@@ -324,16 +356,23 @@
         return `<button type="button" class="btn btn-outline-warning btn-sm mt-1 star-station" data-id="${stationId}" aria-pressed="${on}">${on ? '★ In my favourites' : '☆ Add to my favourites'}</button>`;
     }
 
+    // Part 5: free docks come from the live feed when we have them, otherwise stands minus bikes.
+    function freeStandsOf(p) {
+        if (p.available_stands != null) return p.available_stands;
+        return p.bike_stands != null && p.available_bikes != null ? Math.max(0, p.bike_stands - p.available_bikes) : null;
+    }
+
     function stationPopup(feature) {
         const p = feature.properties;
         const distance = p.distance_m == null ? '' : `<br>${p.distance_m} m away`;
         return `
             <strong>${escapeHtml(p.name)}</strong><br>
             ${escapeHtml(p.address)}<br>
-            Bikes free: <strong>${p.available_bikes}</strong> / ${p.bike_stands} stands
+            Bikes: <strong>${p.available_bikes}</strong> · free stands: <strong>${freeStandsOf(p)}</strong> (of ${p.bike_stands})
             ${distance}<br>
             <button type="button" class="btn btn-success btn-sm mt-1 save-station" data-id="${feature.id}">Add a note</button>
             <button type="button" class="btn btn-outline-success btn-sm mt-1 walk-station" data-id="${feature.id}" data-name="${escapeHtml(p.name)}"><span aria-hidden="true">🚶</span> Walking route</button>
+            <button type="button" class="btn btn-outline-success btn-sm mt-1 busiest-station" data-id="${feature.id}"><span aria-hidden="true">📊</span> Busiest times</button>
             ${starControl(feature.id)}
         `;
     }
@@ -345,14 +384,14 @@
         }
     });
     const lanesLayer = L.geoJSON(null, {
-        style: { color: '#1565c0', weight: 3, opacity: 0.7 },
+        style: { color: '#2563eb', weight: 3, opacity: 0.7 },
         onEachFeature: (feature, layer) => {
             const p = feature.properties;
             layer.bindPopup(`<strong>${escapeHtml(p.name)}</strong><br>Type: ${escapeHtml(p.lane_type)}`);
         }
     });
     const busRoutesLayer = L.geoJSON(null, {
-        style: { color: '#b71c1c', weight: 3, opacity: 0.75 },
+        style: { color: '#be123c', weight: 3, opacity: 0.75 },
         onEachFeature: (feature, layer) => {
             const p = feature.properties;
             layer.bindPopup(`<strong>${escapeHtml(p.short_name)}</strong><br>${escapeHtml(p.name)}`);
@@ -363,7 +402,7 @@
     const busStopMarkers = L.geoJSON(null, {
         pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
             radius: 4, color: '#ffffff', weight: 1,
-            fillColor: '#37474f', fillOpacity: 0.9
+            fillColor: '#334155', fillOpacity: 0.9
         }),
         onEachFeature: (feature, layer) => {
             layer.bindPopup(`<strong>${escapeHtml(feature.properties.name)}</strong><br>Bus stop`);
@@ -372,7 +411,7 @@
     const liveBusesLayer = L.geoJSON(null, {
         pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
             radius: 7, color: '#ffffff', weight: 2,
-            fillColor: '#0d47a1', fillOpacity: 0.95
+            fillColor: '#7c3aed', fillOpacity: 0.95
         }),
         onEachFeature: (feature, layer) => {
             const number = feature.properties.short_name || 'Bus';
@@ -400,12 +439,12 @@
     const resultStations = L.geoJSON(null, {
         pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
             radius: 10, color: '#ffffff', weight: 2,
-            fillColor: '#6a1b9a', fillOpacity: 0.95
+            fillColor: '#c2410c', fillOpacity: 0.95
         }),
         onEachFeature: (feature, layer) => layer.bindPopup(() => stationPopup(feature))
     });
     const resultLanes = L.geoJSON(null, {
-        style: { color: '#ef6c00', weight: 5, opacity: 0.9 },
+        style: { color: '#c2410c', weight: 5, opacity: 0.9 },
         onEachFeature: (feature, layer) => {
             layer.bindPopup(`<strong>${escapeHtml(feature.properties.name)}</strong><br>Crosses the selected park`);
         }
@@ -530,7 +569,7 @@
             top.append(name, dist);
             const meta = document.createElement('span');
             meta.className = 'result-meta';
-            const freeStands = p.bike_stands != null && p.available_bikes != null ? Math.max(0, p.bike_stands - p.available_bikes) : null;
+            const freeStands = freeStandsOf(p);
             const parts = [];
             if (p.available_bikes != null) parts.push(`${p.available_bikes} bike${p.available_bikes === 1 ? '' : 's'}`);
             if (freeStands != null) parts.push(`${freeStands} free stand${freeStands === 1 ? '' : 's'}`);
@@ -570,6 +609,7 @@
         clearLocationLayers();
         parksLayer.setStyle(parkStyle);
         clearPart4Results();   // bus stops, drawn area and walking route (map-tools.js)
+        if (window.clearInsights) window.clearInsights();   // busiest-times chart (insights.js)
         document.getElementById('search-results').replaceChildren();
         document.getElementById('bikes-heading').hidden = true;
         document.getElementById('park-select').value = '';
@@ -582,12 +622,12 @@
 
     function markPoint(lat, lng, accuracy) {
         searchMarker = L.circleMarker([lat, lng], {
-            radius: 8, color: '#0d47a1', weight: 3, fillColor: '#42a5f5', fillOpacity: 1
+            radius: 8, color: '#1d4ed8', weight: 3, fillColor: '#60a5fa', fillOpacity: 1
         }).addTo(map);
         searchMarker.bindPopup(accuracy != null ? 'You are here' : 'Search point');
         if (accuracy != null && accuracy > 0) {
             accuracyCircle = L.circle([lat, lng], {
-                radius: accuracy, color: '#1565c0', weight: 1, fillColor: '#42a5f5', fillOpacity: 0.15
+                radius: accuracy, color: '#1d4ed8', weight: 1, fillColor: '#60a5fa', fillOpacity: 0.15
             }).addTo(map);
         }
         searchMarker.bringToFront();
@@ -605,7 +645,7 @@
         const km = document.getElementById('distance-km').value || '0.5';
         clearSearch(true);
         searchMarker = L.circleMarker([lat, lng], {
-            radius: 6, color: '#6a1b9a', fillColor: '#6a1b9a', fillOpacity: 1
+            radius: 6, color: '#c2410c', fillColor: '#c2410c', fillOpacity: 1
         }).addTo(map);
         searchCircle.setLatLng([lat, lng]);
         searchCircle.setRadius(Number(km) * 1000);
@@ -636,7 +676,7 @@
         document.getElementById('park-select').value = parkId;
         parksLayer.eachLayer((layer) => {
             if (String(layer.feature.id) === parkId) {
-                layer.setStyle({ color: '#1b5e20', weight: 3, fillColor: '#43a047', fillOpacity: 0.45 });
+                layer.setStyle({ color: '#14532d', weight: 3, fillColor: '#22c55e', fillOpacity: 0.45 });
                 map.fitBounds(layer.getBounds(), { padding: [20, 20] });
             }
         });
@@ -732,9 +772,10 @@
     }
 
     async function loadStations() {
-        stationsLayer.clearLayers();
         const data = await fetchJson(`/api/stations/?min_bikes=${minBikes()}`);
+        stationsLayer.clearLayers();
         stationsLayer.addData(data);
+        showLiveUpdated(data.features);
         const select = document.getElementById('favourite-station');
         const current = select.value;
         select.replaceChildren();
@@ -746,6 +787,28 @@
             });
         if (current) select.value = current;
     }
+
+    // Part 5. "Bike numbers updated 14:45" from the newest live_updated_at in the station data.
+    function showLiveUpdated(features) {
+        const el = document.getElementById('live-updated');
+        const stamps = features.map((f) => f.properties.live_updated_at).filter(Boolean).sort();
+        if (!stamps.length) { el.textContent = 'Bike numbers are from the saved data file (no live update yet).'; return; }
+        const time = new Date(stamps[stamps.length - 1]).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' });
+        el.textContent = `Bike numbers updated ${time} (Dublin time) from the live feed. The map refreshes every minute.`;
+    }
+
+    // Part 5. Refresh the station markers every 60 s from /api/stations/ (the recorder keeps the database
+    // fresh every 5 minutes). The map view, the results view and any open popup are left alone.
+    async function refreshStations() {
+        if (document.hidden || resultsMode) return;
+        let popupOpen = false;
+        stationsLayer.eachLayer((layer) => { if (layer.isPopupOpen && layer.isPopupOpen()) popupOpen = true; });
+        if (popupOpen) return;
+        await loadStations();
+        if (window.refreshHeatmap) window.refreshHeatmap();
+    }
+    setInterval(() => { refreshStations().catch(() => {}); }, 60000);
+    window.refreshStations = refreshStations;
 
     async function loadFavourites() {
         const data = await fetchJson('/api/favourites/');
@@ -847,6 +910,8 @@
 
     map.on('popupopen', (event) => {
         keepPopupAboveSheet(event.popup);
+        const busiest = event.popup.getElement().querySelector('.busiest-station');
+        if (busiest) busiest.addEventListener('click', () => window.showBusiest && window.showBusiest(Number(busiest.dataset.id)));
         const walk = event.popup.getElement().querySelector('.walk-station');
         if (walk) walk.addEventListener('click', () => walkToStation(Number(walk.dataset.id), walk.dataset.name));
         const star = event.popup.getElement().querySelector('.star-station');
@@ -893,7 +958,7 @@
         const visible = [];
         busRoutesLayer.eachLayer((layer) => {
             const show = selectedRoutes.size === 0 || selectedRoutes.has(layer.feature.properties.short_name);
-            layer.setStyle({ color: '#b71c1c', opacity: show ? 0.9 : 0, weight: show ? 4 : 0 });
+            layer.setStyle({ color: '#be123c', opacity: show ? 0.9 : 0, weight: show ? 4 : 0 });
             const path = layer.getElement();
             if (path) path.style.pointerEvents = show ? 'auto' : 'none';
             if (show && selectedRoutes.size) visible.push(layer);
@@ -1154,4 +1219,5 @@
     ]).catch((error) => nearestMessage(error.message));
     </script>
 <script src="/static/js/map-tools.js"></script>
+<script src="/static/js/insights.js"></script>
 {% endblock %}

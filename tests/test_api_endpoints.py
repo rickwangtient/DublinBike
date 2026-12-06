@@ -101,7 +101,7 @@ def main():
     manifest = session.get(BASE + '/manifest.webmanifest', timeout=20)
     check('install manifest', manifest.status_code == 200 and manifest.json().get('display') == 'standalone')
     worker = session.get(BASE + '/sw.js', timeout=20)
-    check('service worker', worker.status_code == 200 and 'dublin-bike-v6' in worker.text)
+    check('service worker', worker.status_code == 200 and 'dublin-bike-v7' in worker.text)
 
     # Part 3. The map is public. Per-user favourites need a login.
     check('my favourites need a login (401)', session.get(BASE + '/api/my-favourites/', timeout=20).status_code == 401)
@@ -142,6 +142,23 @@ def main():
     for asset in ('/static/vendor/leaflet/leaflet.js', '/static/vendor/geoman/leaflet-geoman.min.js',
                   '/static/vendor/markercluster/leaflet.markercluster.js', '/static/vendor/bootstrap/bootstrap.min.css', '/static/js/map-tools.js'):
         check(f'{asset} served', session.get(BASE + asset, timeout=20).status_code == 200)
+
+    # Part 5. Live numbers, PostGIS hexagon heatmap, busiest times, self-hosted insights script.
+    status, data = get_json('/api/stations/heatmap/?cell=300')
+    cells = data.get('features', []) if status == 200 else []
+    check('hexagon heatmap', status == 200 and len(cells) > 0 and 'share' in cells[0]['properties'],
+          f"{len(cells)} hexagons, {sum(c['properties']['stations'] for c in cells)} stations, updated {data.get('updated_at')}")
+    check('heatmap bad cell is 400', get_json('/api/stations/heatmap/?cell=5')[0] == 400)
+    status, data = get_json('/api/stations/busiest/')
+    check('city busiest times', status == 200 and len(data.get('hours', [])) == 24,
+          f"since {data.get('collecting_since')}, {data.get('runs')} runs, {data.get('hours_with_data')} hours")
+    if station_id:
+        status, data = get_json(f'/api/stations/{station_id}/busiest/')
+        check('station busiest times', status == 200 and data.get('scope') == 'station' and len(data.get('hours', [])) == 24)
+    status, data = get_json('/api/stations/')
+    props = data['features'][0]['properties'] if status == 200 and data.get('features') else {}
+    check('stations carry live stands', 'available_stands' in props and 'live_updated_at' in props, str(props.get('live_updated_at')))
+    check('/static/js/insights.js served', session.get(BASE + '/static/js/insights.js', timeout=20).status_code == 200)
 
     print('FAILED' if failed else 'All checks passed')
     return 1 if failed else 0

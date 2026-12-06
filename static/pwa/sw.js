@@ -6,7 +6,7 @@
 //   and every non-GET request (area search is a POST) are never cached.
 // - Part 3: login pages (/accounts/...), /api/me/ and /api/my-favourites/ are network only, never cached.
 //   The map page HTML is the same for everyone (login state is fetched from /api/me/), so caching it is safe.
-const CACHE = 'dublin-bike-v6';
+const CACHE = 'dublin-bike-v7';
 const DATA = ['/api/stations/', '/api/bus-routes/', '/api/bus-stops/', '/api/lanes/', '/api/parks/'];
 const SHELL = [
     '/',
@@ -14,6 +14,7 @@ const SHELL = [
     '/static/css/ui.css',
     '/static/js/ui.js',
     '/static/js/map-tools.js',
+    '/static/js/insights.js',
     '/static/icons/icon-192.png',
     '/static/icons/icon-512.png',
     '/static/vendor/bootstrap/bootstrap.min.css',

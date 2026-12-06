@@ -11,7 +11,7 @@
 (function () {
     'use strict';
 
-    const PURPLE = '#6a1b9a';
+    const PURPLE = '#c2410c';   // Part 5 palette: results, drawn areas and routes use the warm accent
 
     // ---------- Shared: toasts (in-app alerts) ----------
     const toasts = document.getElementById('toasts');
@@ -36,10 +36,10 @@
     window.dbToast = toast;
 
     // ---------- 1. Bus stops in location results ----------
-    // Orange-ringed stops so they stand out from the purple stations and the grey stop layer.
+    // Accent-ringed stops so they stand out from the result stations and the grey stop layer.
     const resultStops = L.geoJSON(null, {
         pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
-            radius: 7, color: '#ff8f00', weight: 3, fillColor: '#37474f', fillOpacity: 1
+            radius: 7, color: '#c2410c', weight: 3, fillColor: '#334155', fillOpacity: 1
         }),
         onEachFeature: (feature, layer) => layer.bindPopup(() => stopPopup(feature))
     }).addTo(map);
@@ -257,7 +257,7 @@
         showStopList(data.bus_stops.features);
         const parkIds = new Set(data.parks.map((park) => park.id));
         parksLayer.eachLayer((layer) => {
-            if (parkIds.has(layer.feature.id)) layer.setStyle({ color: '#1b5e20', weight: 3, fillColor: '#43a047', fillOpacity: 0.5 });
+            if (parkIds.has(layer.feature.id)) layer.setStyle({ color: '#14532d', weight: 3, fillColor: '#22c55e', fillOpacity: 0.5 });
         });
         const parks = document.getElementById('area-parks');
         parks.textContent = data.parks.length ? `Parks: ${data.parks.map((park) => park.name).join(', ')}` : '';
@@ -316,8 +316,8 @@
     function drawFence(radius) {
         fence.layer.clearLayers();
         if (!fence.pos) return;
-        L.circle([fence.pos.lat, fence.pos.lng], { radius, color: '#ef6c00', weight: 2, dashArray: '6 6', fillOpacity: 0.05, interactive: false }).addTo(fence.layer);
-        L.circleMarker([fence.pos.lat, fence.pos.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#ef6c00', fillOpacity: 1 })
+        L.circle([fence.pos.lat, fence.pos.lng], { radius, color: '#0f766e', weight: 2, dashArray: '6 6', fillOpacity: 0.05, interactive: false }).addTo(fence.layer);
+        L.circleMarker([fence.pos.lat, fence.pos.lng], { radius: 6, color: '#fff', weight: 2, fillColor: '#0f766e', fillOpacity: 1 })
             .bindPopup('Bike alerts are watching around here').addTo(fence.layer);
     }
 
@@ -338,7 +338,7 @@
         drawFence(radius);
         const lowNow = data.stations.filter((s) => s.low);
         lowNow.forEach((s) => {
-            L.circleMarker([s.lat, s.lng], { radius: 13, color: '#c62828', weight: 3, fill: false, interactive: false }).addTo(fence.layer);
+            L.circleMarker([s.lat, s.lng], { radius: 13, color: '#b91c1c', weight: 3, fill: false, interactive: false }).addTo(fence.layer);
         });
         // Entering a station's zone (40 m): alert once per visit.
         data.stations.forEach((s) => {
