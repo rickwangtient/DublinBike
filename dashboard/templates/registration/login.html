@@ -7,7 +7,7 @@
             <h1 class="h4 card-title mb-3">Log in</h1>
             <p class="small text-muted">Logging in lets you star stations and keep your own favourites. The map works without it.</p>
             {% if form.non_field_errors %}
-                <div class="alert alert-danger" role="alert">{% for error in form.non_field_errors %}{{ error }}{% endfor %}</div>
+                <div class="alert alert-danger" role="alert">{% for error in form.non_field_errors %}<p class="mb-0">{{ error }}</p>{% endfor %}</div>
             {% endif %}
             <form method="post" novalidate>
                 {% csrf_token %}

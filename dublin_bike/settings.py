@@ -17,9 +17,15 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# From Week 6 lab: secret key and debug come from .env via compose.yaml
-SECRET_KEY = os.environ.get("SECRET_KEY", "django-insecure-development-only-key")
-DEBUG = os.environ.get("DEBUG", "True") == "True"
+# From Week 6 lab: secret key and debug come from .env via compose.yaml (dev) or compose.prod.yaml (VM).
+# No built-in fallback key: a missing SECRET_KEY stops Django instead of running with a guessable one.
+# DEBUG is off unless DEBUG=True is set (compose.yaml sets it for local development).
+from django.core.exceptions import ImproperlyConfigured
+
+SECRET_KEY = os.environ.get("SECRET_KEY", "")
+if not SECRET_KEY:
+    raise ImproperlyConfigured("Set SECRET_KEY (DJANGO_SECRET_KEY in .env, see .env.example).")
+DEBUG = os.environ.get("DEBUG", "False") == "True"
 # localhost stays allowed so the container health check works. The Azure host is added on the VM.
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"] + [
     host.strip() for host in os.environ.get("ALLOWED_HOSTS", "").split(",") if host.strip()
@@ -34,6 +40,12 @@ USE_X_FORWARDED_HOST = True
 SESSION_COOKIE_SECURE = os.environ.get("SECURE_COOKIES", "False") == "True"
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 # Part 3 login: Django's built-in auth. The map stays public. Only favourites need a login.
+# Part 5. Login throttle (dashboard/throttle.py). Trust X-Forwarded-For only where Caddy is the only way in.
+TRUST_PROXY_HEADERS = os.environ.get("TRUST_PROXY_HEADERS", "False") == "True"
+LOGIN_FAILURE_LIMIT = 5
+LOGIN_IP_FAILURE_LIMIT = 20
+LOGIN_LOCKOUT_MINUTES = 15
+
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
@@ -170,7 +182,11 @@ REST_FRAMEWORK = {
     'PAGE_SIZE': 100,
 }
 
-# From Week 6 lab: CORS for development only
-CORS_ALLOW_ALL_ORIGINS = True
+# From Week 6 lab: CORS. Any origin only in local development (DEBUG). In production the map and API
+# are served from the same origin, so no other site is allowed unless listed in CORS_ALLOWED_ORIGINS.
+CORS_ALLOW_ALL_ORIGINS = DEBUG
+CORS_ALLOWED_ORIGINS = [
+    origin.strip() for origin in os.environ.get("CORS_ALLOWED_ORIGINS", "").split(",") if origin.strip()
+]
 # Part 3: with logins, never let other sites send cookies. Credentials only in local development.
 CORS_ALLOW_CREDENTIALS = DEBUG

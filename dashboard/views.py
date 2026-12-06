@@ -1,6 +1,7 @@
 # Based on Week 6 lab (dashboard/views.py)
 from django.conf import settings
 from django.contrib.auth import login
+from django.contrib.auth.views import LoginView
 from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.cache import never_cache
@@ -49,3 +50,13 @@ def register(request):
         login(request, user)
         return redirect(next_url or 'dashboard_index')
     return render(request, 'registration/register.html', {'form': form, 'next': next_url})
+
+
+class ThrottledLoginView(LoginView):
+    """Part 5. Django's LoginView, answering 429 Too Many Requests while logins are paused."""
+
+    def form_invalid(self, form):
+        response = super().form_invalid(form)
+        if getattr(form, 'throttled', False):
+            response.status_code = 429
+        return response
