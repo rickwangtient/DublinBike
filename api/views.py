@@ -17,7 +17,8 @@ from rest_framework.decorators import action, api_view, authentication_classes, 
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
-from bikes.models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station, UserFavourite
+from bikes.models import BusRoute, BusStop, BusVehicle, CycleLane, FavouriteStation, Park, Station, StationSnapshot, UserFavourite
+from .trends import busiest_by_hour, hex_heatmap
 from .spatial import (
     NEARBY_SRID,
     AreaError,
@@ -242,6 +243,37 @@ class StationViewSet(viewsets.ReadOnlyModelViewSet):
         })
         response['Cache-Control'] = 'no-store'
         return response
+
+
+    @action(detail=False, methods=['get'])
+    def heatmap(self, request):
+        """Part 5. Current bike availability aggregated into hexagons by PostGIS (ST_HexagonGrid).
+
+        ?cell= hexagon size in metres (edge length, 150 to 1500, default 300). Each feature is one
+        hexagon with stations, bikes, free_stands, stands and share (bikes / (bikes + free stands)).
+        """
+        try:
+            cell = float(request.query_params.get('cell', 300))
+            if not 150 <= cell <= 1500:
+                raise ValueError
+        except (TypeError, ValueError):
+            return Response({'error': 'cell must be 150-1500 metres'}, status=status.HTTP_400_BAD_REQUEST)
+        response = Response(hex_heatmap(cell))
+        response['Cache-Control'] = 'no-cache'
+        return response
+
+    @action(detail=True, methods=['get'])
+    def busiest(self, request, pk=None):
+        """Part 5. Average bikes and free stands at this station by hour of day (Europe/Dublin), from snapshots."""
+        station = get_object_or_404(Station, pk=pk)
+        data = busiest_by_hour(StationSnapshot.objects.filter(station=station), per_station=True)
+        data['station'] = {'id': station.id, 'name': station.name, 'bike_stands': station.bike_stands}
+        return Response(data)
+
+    @action(detail=False, methods=['get'], url_path='busiest')
+    def city_busiest(self, request):
+        """Part 5. City-wide total bikes available by hour of day, averaged over the recorded days."""
+        return Response(busiest_by_hour(StationSnapshot.objects.all(), per_station=False))
 
 
 class CycleLaneViewSet(viewsets.ReadOnlyModelViewSet):
