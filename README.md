@@ -15,6 +15,11 @@ This is a location-based services app for the CMPU module. It uses Django, PostG
 - Save, edit, and delete a favourite station.
 - 116 Dublin Bus routes and 4339 stops. Stops group together as you zoom out. Type a route number to show only that line.
 - Live Dublin Bus positions, refreshed about once a minute from the NTA feed through Django.
+- **Draw an area** (Places tab): draw a polygon, a circle or a corridor (with an optional buffer) and get the stations, bikes, free stands, bus stops, bus routes and parks inside it, counted by PostGIS. See `POST /api/area-search/`.
+- **Bike alerts** (Bikes tab, opt in): watch your GPS position (or the map centre) and get an in-app alert, plus an optional system notification, when you reach a station or a station nearby (or a favourite) drops below a number of bikes. Bike counts come from the live Dublin Bikes feed. Stop turns it off. See `GET /api/stations/geofence/`.
+- **Walking route and time** to any station from the results list or a station popup, drawn on the map (OSRM foot profile, no key; falls back to a straight line at 5 km/h).
+- **Bus stops in every location search**: map tap, nearest to me and park search list the closest 5 stations and 5 bus stops (distance and routes).
+- Leaflet, Leaflet-Geoman, marker-cluster and Bootstrap are served from `static/vendor/`, not a CDN, and are precached for offline use.
 - The controls are split into three tabs, **Bikes**, **Transport** and **Places**, so only one group shows at a time. Search results replace the tabs with a short list and a **Back** button, and hide the busy layers until you go back.
 - On a phone the map is at the top. The site can be added to the home screen, and the last map data still opens if the network drops.
 
@@ -70,12 +75,15 @@ docker compose exec web python tests/test_api_endpoints.py
 2. The panel has three tabs:
    - **Bikes**: **Nearest stations to me**, minimum free bikes, the tap radius, the bike station switch, **My favourites** and **Station notes**.
    - **Transport**: the bus route box, and switches for bus routes, bus stops, live buses and cycle lanes.
-   - **Places**: the park switch, the park search, and the map key.
+   - **Places**: **Draw an area**, the park switch, the park search, and the map key. **Bikes** also has the collapsible **Bike alerts**.
    The tab you used last is remembered until you close the browser tab.
 3. Tap **Nearest stations to me** and allow location. The tabs are replaced by the five closest stations (distance, free bikes, free stands), and the map shows only your position and those stations. Tap a row to fly to that station. Tap **Back** to return. If you are far from Dublin, the message appears under the button and offers **Use the map centre instead**.
 4. Tap an empty part of the map to see stations within the tap radius. The same results view opens, with a one-line count of bus routes and live buses nearby.
 5. On **Places**, choose a park and tap **Show park** to see stations within 200 metres and the lane segments that cross it.
-6. Click a station, lane, or park on the map for its details. Log in to star a station, or use **Add a note** to save a nickname and notes in **Station notes**.
+6. **Draw an area**: on Places choose Polygon, Circle or Corridor and tap the map (polygon: tap corners then **Finish**; circle: tap the centre, then the edge; corridor: tap along a route then **Finish**). Set a buffer in metres if you want one. The results view shows the counts, the top 5 stations and bus stops, and the shape is outlined on the map. **Back** clears it.
+7. **Bike alerts**: open it on Bikes, choose GPS or the map centre, a radius and a threshold, then **Start alerts**. **Stop alerts** ends it and stops watching your location.
+8. Tap the walking figure on a station row (or in its popup) for the walking route and minutes.
+9. Click a station, lane, or park on the map for its details. Log in to star a station, or use **Add a note** to save a nickname and notes in **Station notes**.
 
 ## API
 
@@ -177,9 +185,29 @@ az vm deallocate -g dublinbike -n dublinbike
 
 The VM is created in the Azure portal, then `deploy/setup_vm.sh` installs Docker on it and `compose.prod.yaml` starts the site. See `deploy/DEPLOY.md` for the steps.
 
+### Spatial endpoints (Part 4)
+
+| What | Request |
+|---|---|
+| Bus stops near a point, nearest first, with routes | `GET /api/bus-stops/nearby/?lat=53.35&lng=-6.26&distance=0.5&limit=5` (`distance` km, max 5; `limit` default 5) |
+| Bus stops near a park edge | `GET /api/bus-stops/near_park/?park_id=3&distance=200&limit=5` (`distance` metres) |
+| Draw an area | `POST /api/area-search/` with `{"geometry": <GeoJSON Polygon, MultiPolygon, Point or LineString>, "buffer_m": 0-2000}` |
+| Bike alerts | `GET /api/stations/geofence/?lat=&lng=&radius=500&threshold=3&zone=40&ids=1,2` |
+| Walking route | `GET /api/route/?lat=&lng=&station=<id>` or `&to_lat=&to_lng=` |
+
+**Area search.** A Point plus `buffer_m` is a circle, a LineString plus `buffer_m` is a corridor, and a Polygon can be used as drawn or grown by a buffer. The buffer is `ST_Buffer` run in EPSG:32629 (metres) through a small `Buffer` function in `api/spatial.py`, then transformed back to 4326. Stations and bus stops are matched with `ST_Within`, parks and bus routes with `ST_Intersects`, and the area in m² is measured in the same UTM projection (by GEOS, in Python, before the query, for the size limit). The response has `counts` (stations, bikes, stands, free_stands, bus_stops, bus_routes, parks), `area_m2`, the searched `area` outline, `stations` and `bus_stops` as GeoJSON, `parks` and `bus_routes`. Bad input is a 400 with a message: not GeoJSON, wrong type, self-intersecting, outside Ireland (or latitude and longitude swapped), more than 1000 points, more than 25 km², or a bad buffer. It is read only, so it needs no login or CSRF token.
+
+**Bike alerts.** The geofence endpoint returns the stations within `radius` metres (50-3000, `ST_DWithin`), nearest first, each with `available_bikes`, `low` (fewer than `threshold` bikes), `in_zone` (within `zone` metres, default 40) and `favourite` (its id is in `ids`). Bike numbers are refreshed from the public Dublin Bikes GBFS feed at most once a minute (`live: true` when that worked). The response is never cached, and the position is not stored or logged.
+
+**Walking route.** The route uses OSRM's foot profile at `routing.openstreetmap.de` (no key; override with `OSRM_FOOT_URL`). If it fails, the answer has `"source": "straight_line"`, the PostGIS distance and a 5 km/h time. Minutes are always distance at 5 km/h.
+
+**Index use.** Every `within_metres` search first filters with `&&` (bounding box) on the raw 4326 column so the GIST index is used, then `ST_DWithin` on the UTM transform for the exact metre test.
+
 ## Known limits
 
-- Bike counts are from the last time `fetch_data.py` was run. They are not live.
+- Bike counts in the map layer are from the last time `fetch_data.py` was run. Bike alerts refresh them from the live feed at most once a minute, and the area search uses whatever is stored.
+- The walking route needs the free OSRM service. If it is down you get a straight-line estimate, which is shorter than the real walk.
+- Stop-to-route matching is spatial (a route line within 20 m of the stop), because the stop data has no stop-to-route table.
 - Dublin Bikes stations are on streets, so "stations inside a park" is usually empty. "Within 200 m of a park" is the useful search.
 - Some parks, including St Stephen's Green, have no cycle lane drawn through them in OpenStreetMap.
 - One station in the Dublin Bikes feed has no name. The loader uses its address instead.

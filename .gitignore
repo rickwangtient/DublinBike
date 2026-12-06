@@ -5,3 +5,20 @@ __pycache__/
 staticfiles/
 .DS_Store
 data/*.zip
+
+# Secrets and local files: never commit
+.env.*
+!.env.example
+!.env.prod.example
+env.prod
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+keys/
+*.sql
+*.dump
+*.sqlite3
+.venv/
+venv/
+node_modules/

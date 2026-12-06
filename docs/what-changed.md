@@ -23,4 +23,17 @@ Talk from this list on 8 December. The laptop site is still http://localhost:800
 - The panel (side panel on desktop, bottom sheet on phones) now has three tabs: **Bikes** (nearest stations, filters, favourites, notes), **Transport** (bus route box, bus and cycle layer switches) and **Places** (parks, park search, map key). One tab shows at a time, and the last tab is remembered for the session. Arrow keys, Home and End move between tabs.
 - A search result (nearest stations, a map tap, or a park) replaces the tabs with a short list of compact rows and a **Back** button. While it shows, bus stops, bus routes, live buses, cycle lanes and the other stations are hidden so the "you are here" marker is clear. **Back** restores them (only the ones that were on).
 - Errors such as location denied, or being more than 15 km away, now show under the **Nearest stations to me** button instead of filling the panel.
-- The service worker cache is `dublin-bike-v5`.
+- The service worker cache is `dublin-bike-v6` (see Part 4 below).
+
+# Part 4: spatial tools (draw an area, bike alerts, walking route, bus stops in searches)
+
+Innovation: advanced spatial analytics done in PostGIS through the GeoDjango ORM.
+
+- **Draw an area**: `POST /api/area-search/`. Polygon, circle or corridor from the Places tab (Leaflet-Geoman). `ST_Buffer` in UTM 29N metres via a custom ORM `Buffer` function, `ST_Within` for stations and stops, `ST_Intersects` for parks and routes. Counts of stations, bikes, free stands, bus stops, routes and parks, with the shape outlined on the map. Input is validated (400 with a message).
+- **Bike alerts (geofence)**: `GET /api/stations/geofence/`. `ST_DWithin` for the watch radius, live bikes from the Dublin Bikes GBFS feed, `watchPosition` in the browser, in-app toasts and optional system notifications. Opt in and stoppable. Nothing is stored.
+- **Walking route and time**: `GET /api/route/`. OSRM foot profile (no key), with a straight-line, 5 km/h fallback using PostGIS distance.
+- **Bus stops in location search**: map tap, nearest to me and park search list 5 stations and 5 bus stops (`/api/bus-stops/nearby/`, `near_park/`) with distance and the routes that pass each stop.
+- **Faster searches**: `&&` bounding-box prefilter before `ST_DWithin`, so the GIST indexes are used.
+- **Self-hosted libraries**: Leaflet, marker-cluster, Leaflet-Geoman and Bootstrap are in `static/vendor/` and precached. Service worker cache is `dublin-bike-v6`. No unpkg or jsDelivr requests.
+- **Fixes found while testing**: while drawing, bus-stop clusters and markers swallowed taps (a corner was lost), so map markers ignore taps in drawing mode. Geoman's drawing handles got accessible names. Contrast fixed on the Back and Clear route buttons in dark mode.
+- **Tests**: 22 new tests in `api/tests_spatial.py`, 3 in `dashboard/tests.py`, new checks in `tests/test_api_endpoints.py` (which can also run against the public site with `BASE=https://...`). axe is clean on phone and desktop, light and dark.
