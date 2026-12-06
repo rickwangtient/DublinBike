@@ -1,0 +1,33 @@
+{
+  "name": "ie.tudublin.dublinbike",
+  "displayName": "Dublin Bike",
+  "version": "1.0.0",
+  "description": "Dublin Bike: Cordova Android wrapper for the live Dublin Bike map (CA2 Advanced Web Mapping)",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "ecosystem:cordova"
+  ],
+  "author": "Rickwang Tientcheu",
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "cordova-android": "^13.0.0",
+    "cordova-plugin-geolocation": "^5.0.0",
+    "cordova-plugin-statusbar": "^4.0.0"
+  },
+  "cordova": {
+    "platforms": [
+      "android"
+    ],
+    "plugins": {
+      "cordova-plugin-geolocation": {
+        "GPS_REQUIRED": "true"
+      },
+      "cordova-plugin-statusbar": {
+        "GPS_REQUIRED": "true"
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+# Cordova build outputs and dependencies (rebuildable)
+app/node_modules/
+app/platforms/
+app/plugins/
+# Signing keys - never commit
+*.keystore
+*.jks
+keystore.properties
+build.json
+# Local scratch
+smoke/
+*.log
+*.apk

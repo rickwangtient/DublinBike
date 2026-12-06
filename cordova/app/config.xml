@@ -1,0 +1,46 @@
+<?xml version='1.0' encoding='utf-8'?>
+<widget id="ie.tudublin.dublinbike" version="1.0.0" android-versionCode="1"
+        xmlns="http://www.w3.org/ns/widgets"
+        xmlns:cdv="http://cordova.apache.org/ns/1.0"
+        xmlns:android="http://schemas.android.com/apk/res/android">
+    <name>Dublin Bike</name>
+    <description>Dublin Bike map: live Dublin Bikes stations, buses, parks and nearest-station finder (CA2 Advanced Web Mapping).</description>
+    <author email="noreply@example.com" href="https://20.250.99.120.sslip.io">Rickwang Tientcheu</author>
+
+    <!-- Local shell page checks the live site is reachable, then opens it. -->
+    <content src="index.html" />
+
+    <!-- Navigation inside the app is limited to the live site. -->
+    <allow-navigation href="https://20.250.99.120.sslip.io/*" />
+    <!-- Links that leave the app (OSM attribution, etc.) open in the phone's browser. -->
+    <allow-intent href="https://*.openstreetmap.org/*" />
+    <allow-intent href="https://www.openstreetmap.org/*" />
+    <allow-intent href="https://leafletjs.com/*" />
+    <access origin="https://20.250.99.120.sslip.io/*" />
+
+    <preference name="Orientation" value="default" />
+    <preference name="DisallowOverscroll" value="true" />
+    <preference name="BackgroundColor" value="0xFF0B4F4A" />
+    <preference name="StatusBarBackgroundColor" value="#0B4F4A" />
+    <preference name="StatusBarStyle" value="lightcontent" />
+    <preference name="StatusBarOverlaysWebView" value="false" />
+    <preference name="AndroidInsecureFileAccessEnabled" value="false" />
+
+    <platform name="android">
+        <preference name="android-minSdkVersion" value="24" />
+        <preference name="android-targetSdkVersion" value="34" />
+        <preference name="AndroidWindowSplashScreenBackground" value="#0B4F4A" />
+        <preference name="AndroidWindowSplashScreenAnimatedIcon" value="res/icon/android/foreground.png" />
+        <preference name="AndroidPostSplashScreenTheme" value="@style/Theme.AppCompat.NoActionBar" />
+        <preference name="SplashScreenDelay" value="1000" />
+
+        <!-- Adaptive icon (Android 8+) and legacy icons (Android 7). -->
+        <icon background="#0B4F4A" foreground="res/icon/android/foreground.png" />
+        <icon density="ldpi" src="res/icon/android/ldpi.png" />
+        <icon density="mdpi" src="res/icon/android/mdpi.png" />
+        <icon density="hdpi" src="res/icon/android/hdpi.png" />
+        <icon density="xhdpi" src="res/icon/android/xhdpi.png" />
+        <icon density="xxhdpi" src="res/icon/android/xxhdpi.png" />
+        <icon density="xxxhdpi" src="res/icon/android/xxxhdpi.png" />
+    </platform>
+</widget>

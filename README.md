@@ -228,6 +228,12 @@ The busiest-times answer has `hours` (24 rows of `hour`, `avg_bikes`, `avg_stand
 
 **Production settings.** `DEBUG` is off unless `DEBUG=True` is set (only `compose.yaml` does). There is no fallback `SECRET_KEY`: Django refuses to start without one. CORS allows any origin only in development; in production only origins listed in `CORS_ALLOWED_ORIGINS` (none by default, the site and API share one origin).
 
+## Cordova Android app
+
+The same live site can also be installed as a native Android app. `cordova/` is an Apache Cordova 13 wrapper (app id `ie.tudublin.dublinbike`) with a small local page that asks for location permission, checks the server is reachable, then opens https://20.250.99.120.sslip.io. The map, API and login all run on the server, so site updates appear in the app without rebuilding.
+
+The debug APK (`DublinBike-debug.apk`) is built with `cordova/build.sh` and is submitted separately, not stored in this repo (see `cordova/.gitignore`). How to install it on a phone, and how to rebuild it, is in `cordova/README.md`. iPhone users can still use the PWA ("Add to Home Screen").
+
 ## Known limits
 
 - Bike counts are at most about 5 minutes old (the recorder), and bike alerts refresh them at most once a minute. If the feed is down the last numbers stay.

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src https://20.250.99.120.sslip.io; img-src 'self' data:;">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b4f4a">
+<title>Dublin Bike</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b4f4a;color:#fff;font-family:system-ui,-apple-system,Roboto,sans-serif}
+  main{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}
+  h1{font-size:1.5rem;margin:.5rem 0}
+  p{max-width:28rem;line-height:1.5;margin:.4rem 0}
+  button{margin-top:1rem;min-height:48px;min-width:160px;font-size:1rem;font-weight:600;border:0;border-radius:24px;background:#fff;color:#0b4f4a;padding:0 24px}
+  button:focus-visible{outline:3px solid #ffd54f;outline-offset:3px}
+  .spin{width:36px;height:36px;border:4px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:s 1s linear infinite;margin:1rem}
+  @keyframes s{to{transform:rotate(360deg)}}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+  <h1>Dublin Bike</h1>
+  <div id="loading" role="status" aria-live="polite">
+    <div class="spin" aria-hidden="true"></div>
+    <p>Connecting to the live map&hellip;</p>
+  </div>
+  <div id="offline" hidden role="alert">
+    <p><strong>Can't reach the Dublin Bike server.</strong></p>
+    <p>This app shows live data, so it needs an internet connection. Check your Wi-Fi or mobile data and try again.</p>
+    <button id="retry" type="button">Try again</button>
+  </div>
+</main>
+<script src="cordova.js"></script>
+<script>
+(function () {
+  var SITE = 'https://20.250.99.120.sslip.io/';
+  var loading = document.getElementById('loading');
+  var offline = document.getElementById('offline');
+
+  function check() {
+    loading.hidden = false; offline.hidden = true;
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 8000);
+    // Any HTTP response means the server is reachable; a network error or timeout means it is not.
+    fetch(SITE, { method: 'HEAD', cache: 'no-store', signal: ctrl.signal })
+      .then(function () { clearTimeout(timer); window.location.replace(SITE); })
+      .catch(function () { clearTimeout(timer); loading.hidden = true; offline.hidden = false; document.getElementById('retry').focus(); });
+  }
+  document.getElementById('retry').addEventListener('click', check);
+  var started = false;
+  function start() { if (started) return; started = true; check(); }
+
+  // The plugin-based request is what makes Android show the location permission
+  // dialog (the WebView alone never asks). Ask once up front, then open the site.
+  document.addEventListener('deviceready', function () {
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(start, start, { enableHighAccuracy: true, timeout: 5000, maximumAge: 600000 });
+    } else { start(); }
+  }, false);
+  // Fallback if deviceready never fires (e.g. opened in a desktop browser).
+  setTimeout(function () { if (!window.cordova) start(); }, 1500);
+})();
+</script>
+</body>
+</html>
