@@ -149,7 +149,7 @@ class CookieSettingsTests(TestCase):
 class ServiceWorkerTests(TestCase):
     def test_version_and_private_paths(self):
         text = self.client.get('/sw.js').content.decode()
-        self.assertIn('dublin-bike-v5', text)
+        self.assertIn('dublin-bike-v6', text)
         for prefix in ('/accounts/', '/api/me/', '/api/my-favourites/'):
             self.assertIn(prefix, text)
 
@@ -183,3 +183,28 @@ class MapPanelTabsTests(TestCase):
             self.assertIn(needle, transport)
         for needle in ('id="show-parks"', 'id="park-select"', 'id="park-search"'):
             self.assertIn(needle, places)
+
+
+class Part4MapPageTests(TestCase):
+    """Part 4. Leaflet and plugins are self-hosted, and the new controls are on the page."""
+
+    def test_no_cdn_and_vendor_scripts(self):
+        html = self.client.get('/').content.decode()
+        self.assertNotIn('unpkg.com/leaflet', html)
+        self.assertNotIn('cdn.jsdelivr.net', html)
+        for path in ('/static/vendor/leaflet/leaflet.js', '/static/vendor/leaflet/leaflet.css',
+                     '/static/vendor/geoman/leaflet-geoman.min.js', '/static/vendor/markercluster/leaflet.markercluster.js',
+                     '/static/vendor/bootstrap/bootstrap.min.css', '/static/js/map-tools.js'):
+            self.assertIn(path, html)
+
+    def test_part4_controls_present(self):
+        html = self.client.get('/').content.decode()
+        for element_id in ('draw-polygon', 'draw-circle', 'draw-line', 'area-buffer', 'alert-toggle',
+                           'alert-radius', 'alert-threshold', 'stop-results', 'stops-heading', 'route-summary', 'toasts'):
+            self.assertIn(f'id="{element_id}"', html)
+
+    def test_service_worker_precaches_vendor_files(self):
+        text = self.client.get('/sw.js').content.decode()
+        self.assertIn('dublin-bike-v6', text)
+        self.assertIn('/static/vendor/geoman/leaflet-geoman.min.js', text)
+        self.assertNotIn('unpkg.com', text)

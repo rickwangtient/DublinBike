@@ -180,3 +180,63 @@
 .result-meta { font-size: .875rem; color: var(--bs-secondary-color); }
 #use-map-centre:not([hidden]) { display: flex; }
 #nearest-msg:empty { display: none; }
+
+/* ---------- Part 4: bus stops in results, walking route, draw an area, bike alerts ---------- */
+.results-section {
+    font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em;
+    color: var(--bs-secondary-color); margin: .75rem 0 .15rem;
+}
+/* A station row is the "show on map" button plus a 44px walking-route button. */
+.result-item { display: flex; align-items: center; gap: .5rem; }
+.result-item .result-row { flex: 1 1 auto; min-width: 0; }
+.result-walk { flex: 0 0 44px; width: 44px; min-height: 44px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.route-summary {
+    border: 1px solid var(--bs-border-color); border-left: 4px solid #6a1b9a; border-radius: .5rem;
+    padding: .5rem .75rem; margin: .25rem 0 .5rem; background: var(--bs-body-bg);
+}
+.draw-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.draw-buttons .btn { min-height: 44px; padding-left: .25rem; padding-right: .25rem; }
+
+.map-col { position: relative; }
+.draw-bar {
+    position: absolute; z-index: 1000; top: 10px; left: 50%; transform: translateX(-50%);
+    width: min(94%, 520px); display: flex; align-items: center; gap: .5rem; flex-wrap: wrap;
+    padding: .5rem .75rem; border-radius: .75rem;
+    background: var(--bs-body-bg); color: var(--bs-body-color);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .25); border: 1px solid var(--bs-border-color);
+}
+.draw-bar #draw-hint { flex: 1 1 200px; font-size: .9rem; }
+.draw-bar .btn { min-height: 44px; min-width: 44px; }
+.toast-stack {
+    position: absolute; z-index: 1001; top: 10px; right: 10px; width: min(92%, 360px);
+    display: flex; flex-direction: column; gap: .5rem; pointer-events: none;
+}
+.app-toast {
+    pointer-events: auto; display: flex; align-items: flex-start; gap: .5rem;
+    padding: .65rem .75rem; border-radius: .6rem; font-size: .9rem;
+    background: var(--bs-body-bg); color: var(--bs-body-color);
+    border: 1px solid var(--bs-border-color); border-left: 5px solid #0d6efd;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, .25);
+}
+.app-toast span { flex: 1 1 auto; }
+.app-toast-alert { border-left-color: #ef6c00; }
+.app-toast .btn-close { flex: 0 0 auto; width: 44px; height: 44px; margin: -.6rem -.6rem -.6rem 0; background-size: .8rem; }
+[data-bs-theme="dark"] .app-toast .btn-close { filter: invert(1) grayscale(100%) brightness(200%); }
+@media (max-width: 767.98px) {
+    .toast-stack { top: calc(var(--db-nav-h, 56px) + 8px); left: 50%; right: auto; transform: translateX(-50%); position: fixed; }
+    .draw-bar { position: fixed; top: calc(var(--db-nav-h, 56px) + 8px); }
+}
+/* Geoman vertex handles: bigger on touch screens. */
+@media (pointer: coarse) {
+    .marker-icon, .marker-icon-middle { width: 22px !important; height: 22px !important; margin-left: -11px !important; margin-top: -11px !important; }
+}
+
+/* While drawing an area, existing markers and shapes must not catch the taps that place corners
+   (a marker cluster swallowed one corner before this). Geoman's own handles (.marker-icon) stay clickable. */
+#map.is-drawing .leaflet-marker-icon:not(.marker-icon),
+#map.is-drawing .leaflet-interactive:not(.marker-icon) { pointer-events: none !important; }
+#map.is-drawing { cursor: crosshair; }
+.route-summary .btn-outline-secondary { color: var(--bs-body-color); }
+/* Back / secondary buttons in the results view: readable on the dark panel (axe contrast). */
+[data-bs-theme="dark"] .results-head .btn-outline-secondary,
+[data-bs-theme="dark"] .route-summary .btn-outline-secondary { color: #ced4da; border-color: #adb5bd; }

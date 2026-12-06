@@ -23,11 +23,11 @@
     <link rel="icon" href="/static/icons/icon-192.png">
     <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
 
-    <!-- Bootstrap CSS - Latest -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">
+    <!-- Bootstrap 5.3.8 CSS, self-hosted (static/vendor/) so the site works without a CDN -->
+    <link href="/static/vendor/bootstrap/bootstrap.min.css" rel="stylesheet">
 
-    <!-- Leaflet CSS - Latest -->
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+    <!-- Leaflet 1.9.4 CSS, self-hosted -->
+    <link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css">
 
     <!-- Custom CSS: bottom sheet, touch targets and dark mode live in ui.css -->
     <link rel="stylesheet" href="/static/css/ui.css">
@@ -82,11 +82,11 @@
         </div>
     </footer>
 
-    <!-- Scripts - Bootstrap (Latest) -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js" integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>
+    <!-- Bootstrap 5.3.8 JS, self-hosted -->
+    <script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
 
-    <!-- Leaflet JS -->
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- Leaflet 1.9.4 JS, self-hosted -->
+    <script src="/static/vendor/leaflet/leaflet.js"></script>
 
     <script src="/static/js/ui.js"></script>
     {% block scripts %}{% endblock %}

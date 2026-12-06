@@ -1,10 +1,12 @@
 # Checks the Dublin Bike API. Run inside the web container:
 #   docker compose exec web python tests/test_api_endpoints.py
+#   or against the cloud copy: BASE=https://<ip>.sslip.io python tests/test_api_endpoints.py
+import os
 import sys
 
 import requests
 
-BASE = 'http://localhost:8000'
+BASE = os.environ.get('BASE', 'http://localhost:8000').rstrip('/')
 session = requests.Session()
 failed = False
 
@@ -99,7 +101,7 @@ def main():
     manifest = session.get(BASE + '/manifest.webmanifest', timeout=20)
     check('install manifest', manifest.status_code == 200 and manifest.json().get('display') == 'standalone')
     worker = session.get(BASE + '/sw.js', timeout=20)
-    check('service worker', worker.status_code == 200 and 'dublin-bike-v5' in worker.text)
+    check('service worker', worker.status_code == 200 and 'dublin-bike-v6' in worker.text)
 
     # Part 3. The map is public. Per-user favourites need a login.
     check('my favourites need a login (401)', session.get(BASE + '/api/my-favourites/', timeout=20).status_code == 401)
@@ -115,6 +117,31 @@ def main():
         check('live bus fields', 'short_name' in props and 'vehicle_id' in props)
     status, body = get_json('/api/bus-vehicles/nearby/')
     check('live buses need coordinates', status == 400 and 'lat' in body.get('error', ''))
+
+    # Part 4. Bus stops in location search, bike alerts, draw an area, walking route, self-hosted Leaflet.
+    status, data = get_json('/api/bus-stops/nearby/?lat=53.3498&lng=-6.2603&distance=0.5')
+    stops = data.get('features', []) if status == 200 else []
+    check('bus stops near O\'Connell St', status == 200 and 0 < len(stops) <= 5 and 'routes' in stops[0]['properties'],
+          f"{len(stops)} stops, first {stops[0]['properties']['name']} {stops[0]['properties']['routes'][:5]}" if stops else '')
+    status, data = get_json('/api/stations/geofence/?lat=53.3498&lng=-6.2603&radius=500&threshold=3')
+    check('bike alerts geofence', status == 200 and 'low' in data and len(data.get('stations', [])) > 0,
+          f"{len(data.get('stations', []))} stations, {len(data.get('low', []))} low, live={data.get('live')}")
+    check('geofence bad radius is 400', get_json('/api/stations/geofence/?lat=53.35&lng=-6.26&radius=1')[0] == 400)
+    circle = {'geometry': {'type': 'Point', 'coordinates': [-6.2603, 53.3498]}, 'buffer_m': 500}
+    area = session.post(BASE + '/api/area-search/', json=circle, timeout=30)
+    counts = area.json().get('counts', {}) if area.status_code == 200 else {}
+    check('area search (500 m circle)', area.status_code == 200 and counts.get('stations', 0) > 0, str(counts))
+    bad = session.post(BASE + '/api/area-search/', json={'geometry': {'type': 'Point', 'coordinates': [53.35, -6.26]}, 'buffer_m': 100}, timeout=30)
+    check('area search bad geometry is 400', bad.status_code == 400, bad.json().get('error', ''))
+    status, stations_now = get_json('/api/stations/nearby/?lat=53.3498&lng=-6.2603&limit=1')
+    station_id = stations_now['features'][0]['id'] if status == 200 and stations_now.get('features') else None
+    if station_id:
+        status, route = get_json(f'/api/route/?lat=53.3470&lng=-6.2600&station={station_id}')
+        check('walking route', status == 200 and route.get('source') in ('osrm', 'straight_line') and route.get('duration_min', 0) >= 1,
+              f"{route.get('source')} {route.get('distance_m')} m {route.get('duration_min')} min")
+    for asset in ('/static/vendor/leaflet/leaflet.js', '/static/vendor/geoman/leaflet-geoman.min.js',
+                  '/static/vendor/markercluster/leaflet.markercluster.js', '/static/vendor/bootstrap/bootstrap.min.css', '/static/js/map-tools.js'):
+        check(f'{asset} served', session.get(BASE + asset, timeout=20).status_code == 200)
 
     print('FAILED' if failed else 'All checks passed')
     return 1 if failed else 0

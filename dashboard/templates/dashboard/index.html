@@ -62,7 +62,17 @@
                     <h2 class="h5 mb-0" id="results-title" tabindex="-1">Results</h2>
                 </div>
                 <p id="search-status" class="small text-muted mb-1" role="status"></p>
-                <ul id="search-results" class="results-list"></ul>
+                <!-- Part 4. Walking route summary (OSRM foot profile, or a straight-line estimate). -->
+                <div id="route-summary" class="route-summary" hidden>
+                    <p class="mb-1"><span aria-hidden="true">🚶</span> <strong id="route-text"></strong></p>
+                    <p class="small text-muted mb-2" id="route-source"></p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="route-clear">Clear route</button>
+                </div>
+                <p id="area-parks" class="small mb-1" hidden></p>
+                <h3 class="results-section" id="bikes-heading" hidden><span aria-hidden="true">🚲</span> Bikes</h3>
+                <ul id="search-results" class="results-list" aria-labelledby="bikes-heading"></ul>
+                <h3 class="results-section" id="stops-heading" hidden><span aria-hidden="true">🚏</span> Bus stops</h3>
+                <ul id="stop-results" class="results-list" aria-labelledby="stops-heading"></ul>
             </section>
 
             <!-- Tabs: Bikes, Transport, Places. Only one panel shows at a time. Roles and keys are handled in ui.js. -->
@@ -82,7 +92,40 @@
                     <button class="btn btn-outline-secondary w-100 mt-2" type="button" id="use-map-centre" hidden>
                         Use the map centre instead
                     </button>
-                    <p class="small text-muted mt-2 mb-3">Or tap anywhere on the map to see stations near that point.</p>
+                    <p class="small text-muted mt-2 mb-3">Or tap anywhere on the map to see stations and bus stops near that point.</p>
+
+                    <!-- Part 4. Geofence / low-bike alerts. Opt in, stoppable, nothing is stored. -->
+                    <details id="bike-alerts" class="card panel-details">
+                        <summary><span aria-hidden="true">🔔</span> Bike alerts</summary>
+                        <div class="card-body pt-2">
+                            <p class="small text-muted mb-2">Watches the stations around you. You get an alert when you reach a station, or when one nearby (or a favourite) drops below your bike threshold.</p>
+                            <label class="form-label" for="alert-where">Watch around</label>
+                            <select class="form-select form-select-sm mb-2" id="alert-where">
+                                <option value="gps">My location (GPS, follows you)</option>
+                                <option value="centre">The centre of the map (fixed)</option>
+                            </select>
+                            <div class="row g-2 mb-2">
+                                <div class="col-6">
+                                    <label class="form-label" for="alert-radius">Radius</label>
+                                    <select class="form-select form-select-sm" id="alert-radius">
+                                        <option value="250">250 m</option>
+                                        <option value="500" selected>500 m</option>
+                                        <option value="1000">1 km</option>
+                                    </select>
+                                </div>
+                                <div class="col-6">
+                                    <label class="form-label" for="alert-threshold">Alert under (bikes)</label>
+                                    <input class="form-control form-control-sm" type="number" id="alert-threshold" min="1" max="40" value="3" inputmode="numeric">
+                                </div>
+                            </div>
+                            <div class="form-check form-switch layer-toggle mb-2">
+                                <input class="form-check-input" type="checkbox" role="switch" id="alert-notify">
+                                <label class="form-check-label" for="alert-notify">Also send system notifications</label>
+                            </div>
+                            <button type="button" class="btn btn-success w-100" id="alert-toggle" aria-pressed="false">Start alerts</button>
+                            <p id="alert-status" class="small mt-2 mb-0" role="status"></p>
+                        </div>
+                    </details>
 
                     <div class="row g-2 mb-2">
                         <div class="col-6">
@@ -169,7 +212,20 @@
 
                 <!-- PLACES: parks, the map key and the totals -->
                 <div role="tabpanel" id="tabpanel-places" class="panel-tabpanel" aria-labelledby="tab-places" tabindex="0" hidden>
-                    <h2 class="h6">Parks</h2>
+                    <!-- Part 4. Draw an area: POST /api/area-search/ (ST_Within, ST_Intersects, ST_Buffer in PostGIS). -->
+                    <h2 class="h6">Draw an area</h2>
+                    <p class="small text-muted mb-2">Draw a shape to count the stations, bikes, bus stops and parks inside it.</p>
+                    <div class="draw-buttons mb-2" role="group" aria-label="Shape to draw">
+                        <button type="button" class="btn btn-outline-success" id="draw-polygon"><span aria-hidden="true">⬠</span> Polygon</button>
+                        <button type="button" class="btn btn-outline-success" id="draw-circle"><span aria-hidden="true">◯</span> Circle</button>
+                        <button type="button" class="btn btn-outline-success" id="draw-line"><span aria-hidden="true">〰</span> Corridor</button>
+                    </div>
+                    <label class="form-label" for="area-buffer">Buffer around the shape (m)</label>
+                    <input class="form-control form-control-sm" type="number" id="area-buffer" min="0" max="1000" step="50" value="0" inputmode="numeric" aria-describedby="area-buffer-help">
+                    <p id="area-buffer-help" class="small text-muted mt-1 mb-0">0 searches the shape as drawn. A corridor uses at least 100 m.</p>
+                    <p id="area-error" class="small text-danger mt-2 mb-0" role="alert"></p>
+
+                    <h2 class="h6 mt-4">Parks</h2>
                     <div class="form-check form-switch layer-toggle mb-2">
                         <input class="form-check-input" type="checkbox" role="switch" id="show-parks" checked>
                         <label class="form-check-label" for="show-parks">Show parks</label>
@@ -192,6 +248,8 @@
                             <div><span class="legend-line" style="background:#ef6c00"></span>Lane through park</div>
                             <div><span class="legend-line" style="background:#b71c1c"></span>Bus route</div>
                             <div><span class="legend-dot" style="background:#37474f"></span>Bus stop</div>
+                            <div><span class="legend-dot" style="background:#37474f;outline:3px solid #ff8f00"></span>Bus stop in a result</div>
+                            <div><span class="legend-line" style="background:#6a1b9a"></span>Drawn area / walking route</div>
                             <div><span class="legend-dot" style="background:#0d47a1"></span>Live bus</div>
                             <div><span class="legend-box" style="background:#66bb6a"></span>Park</div>
                         </div>
@@ -202,17 +260,30 @@
             </div><!-- /panel-body -->
         </aside>
 
-        <div class="col-md-8 col-lg-9 order-md-2">
+        <div class="col-md-8 col-lg-9 order-md-2 map-col">
             <div id="map" role="region" aria-label="Map of Dublin bike stations, cycle lanes, parks, bus routes and bus stops"></div>
+            <!-- Part 4. Drawing help, shown over the map while a shape is being drawn. -->
+            <div id="draw-bar" class="draw-bar" hidden>
+                <span id="draw-hint" role="status"></span>
+                <button type="button" class="btn btn-success btn-sm" id="draw-finish">Finish</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="draw-cancel">Cancel</button>
+            </div>
+            <!-- Part 4. In-app alerts (bike alerts, route errors). -->
+            <div id="toasts" class="toast-stack" aria-live="polite"></div>
             </div>
         </div>
     </div>
 {% endblock %}
 
 {% block scripts %}
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<!-- Self-hosted in static/vendor/ so the demo and the offline PWA do not depend on unpkg or jsDelivr. -->
+<link rel="stylesheet" href="/static/vendor/markercluster/MarkerCluster.css">
+<link rel="stylesheet" href="/static/vendor/geoman/leaflet-geoman.css">
+<script src="/static/vendor/markercluster/leaflet.markercluster.js"></script>
+<script src="/static/vendor/geoman/leaflet-geoman.min.js"></script>
 <script>
+    // Main map script. Part 4 features (draw an area, bike alerts, walking routes, bus stops in results)
+    // live in /static/js/map-tools.js, loaded after this block, and reuse the helpers defined here.
     const map = L.map('map').setView([53.3475, -6.2650], 14);
     window.addEventListener('resize', () => map.invalidateSize());
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -262,6 +333,7 @@
             Bikes free: <strong>${p.available_bikes}</strong> / ${p.bike_stands} stands
             ${distance}<br>
             <button type="button" class="btn btn-success btn-sm mt-1 save-station" data-id="${feature.id}">Add a note</button>
+            <button type="button" class="btn btn-outline-success btn-sm mt-1 walk-station" data-id="${feature.id}" data-name="${escapeHtml(p.name)}"><span aria-hidden="true">🚶</span> Walking route</button>
             ${starControl(feature.id)}
         `;
     }
@@ -440,6 +512,7 @@
     function showStationList(features, limit) {
         const list = document.getElementById('search-results');
         list.replaceChildren();
+        document.getElementById('bikes-heading').hidden = !features.length;
         features.slice(0, limit || 5).forEach((feature) => {
             const p = feature.properties;
             const item = document.createElement('li');
@@ -465,7 +538,17 @@
             button.append(top, meta);
             button.setAttribute('aria-label', `${p.name}, ${[formatDistance(p.distance_m), ...parts].filter(Boolean).join(', ')}. Show on the map`);
             button.addEventListener('click', () => flyToStation(feature));
+            item.className = 'result-item';
             item.appendChild(button);
+            // Part 4: walking route and time to this station.
+            const walk = document.createElement('button');
+            walk.type = 'button';
+            walk.className = 'btn btn-outline-success result-walk';
+            walk.innerHTML = '<span aria-hidden="true">🚶</span>';
+            walk.setAttribute('aria-label', `Walking route to ${p.name}`);
+            walk.title = 'Walking route';
+            walk.addEventListener('click', () => walkToStation(feature.id, p.name));
+            item.appendChild(walk);
             list.appendChild(item);
         });
     }
@@ -486,7 +569,9 @@
         }
         clearLocationLayers();
         parksLayer.setStyle(parkStyle);
+        clearPart4Results();   // bus stops, drawn area and walking route (map-tools.js)
         document.getElementById('search-results').replaceChildren();
+        document.getElementById('bikes-heading').hidden = true;
         document.getElementById('park-select').value = '';
         document.getElementById('park-error').textContent = '';
         document.getElementById('use-map-centre').hidden = true;
@@ -525,15 +610,18 @@
         searchCircle.setLatLng([lat, lng]);
         searchCircle.setRadius(Number(km) * 1000);
         searchCircle.addTo(map);
-        const [data, routes, buses] = await Promise.all([
+        setOrigin(lat, lng, 'the tapped point');
+        const [data, stops, routes, buses] = await Promise.all([
             fetchJson(`/api/stations/nearby/?lat=${lat}&lng=${lng}&distance=${km}&min_bikes=${minBikes()}`),
+            fetchJson(`/api/bus-stops/nearby/?lat=${lat}&lng=${lng}&distance=${km}&limit=5`).catch(() => ({ features: [] })),
             fetchJson(`/api/bus-routes/near/?lat=${lat}&lng=${lng}&distance=${km}`),
             fetchJson(`/api/bus-vehicles/nearby/?lat=${lat}&lng=${lng}&distance=${km}`).catch(() => ({ features: [] }))
         ]);
         resultStations.addData(data);
         resultStations.bringToFront();
-        showStationList(data.features, 8);
-        setStatus(`${data.features.length} station${data.features.length === 1 ? '' : 's'} within ${km} km · ${routes.features.length} bus route${routes.features.length === 1 ? '' : 's'} · ${buses.features.length} live bus${buses.features.length === 1 ? '' : 'es'} nearby`, 'Near this point');
+        showStationList(data.features, 5);
+        showStopList(stops.features);
+        setStatus(`${data.features.length} station${data.features.length === 1 ? '' : 's'} within ${km} km · ${stops.features.length ? `${stops.features.length} closest bus stop${stops.features.length === 1 ? '' : 's'} · ` : ''}${routes.features.length} bus route${routes.features.length === 1 ? '' : 's'} · ${buses.features.length} live bus${buses.features.length === 1 ? '' : 'es'}`, 'Near this point');
         if (window.dbSheet && isPhone()) window.dbSheet.set('results');
     }
 
@@ -552,15 +640,17 @@
                 map.fitBounds(layer.getBounds(), { padding: [20, 20] });
             }
         });
-        const [stations, lanes] = await Promise.all([
+        const [stations, lanes, stops] = await Promise.all([
             fetchJson(`/api/stations/near_park/?park_id=${parkId}&distance=200&min_bikes=${minBikes()}`),
-            fetchJson(`/api/lanes/through_park/?park_id=${parkId}`)
+            fetchJson(`/api/lanes/through_park/?park_id=${parkId}`),
+            fetchJson(`/api/bus-stops/near_park/?park_id=${parkId}&distance=200&limit=5`).catch(() => ({ features: [] }))
         ]);
         resultStations.addData(stations);
         resultLanes.addData(lanes);
         resultStations.bringToFront();
-        showStationList(stations.features, 8);
-        setStatus(`${stations.features.length} station${stations.features.length === 1 ? '' : 's'} within 200 m · ${lanes.features.length} lane segment${lanes.features.length === 1 ? '' : 's'} cross the park`, `Near ${parkName}`);
+        showStationList(stations.features, 5);
+        showStopList(stops.features);
+        setStatus(`${stations.features.length} station${stations.features.length === 1 ? '' : 's'} within 200 m · ${stops.features.length} bus stop${stops.features.length === 1 ? '' : 's'} listed · ${lanes.features.length} lane segment${lanes.features.length === 1 ? '' : 's'} cross the park`, `Near ${parkName}`);
         if (window.dbSheet && isPhone()) window.dbSheet.set('results');
     }
 
@@ -585,10 +675,14 @@
             return;
         }
         markPoint(lat, lng, accuracy);
+        setOrigin(lat, lng, accuracy != null ? 'your location' : 'the map centre');
         resultStations.addData(data);
         resultStations.bringToFront();
         searchMarker.bringToFront();
         showStationList(data.features, NEAR_ME_LIMIT);
+        // Part 4: the 5 closest bus stops within 1 km, from the same point (ST_DWithin).
+        const stops = await fetchJson(`/api/bus-stops/nearby/?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}&distance=1&limit=5`).catch(() => ({ features: [] }));
+        showStopList(stops.features);
         const title = accuracy != null ? 'Nearest to you' : 'Nearest to the map centre';
         if (!data.features.length) {
             setStatus('No stations found in that area. Try a lower minimum of bikes.', title);
@@ -731,6 +825,8 @@
     }
 
     map.on('click', async (event) => {
+        // Part 4: a tap while drawing an area adds a corner; it is not a location search.
+        if (map.pm && map.pm.globalDrawModeEnabled()) return;
         try {
             await searchNearby(event.latlng.lat, event.latlng.lng);
             } catch (error) {
@@ -751,6 +847,8 @@
 
     map.on('popupopen', (event) => {
         keepPopupAboveSheet(event.popup);
+        const walk = event.popup.getElement().querySelector('.walk-station');
+        if (walk) walk.addEventListener('click', () => walkToStation(Number(walk.dataset.id), walk.dataset.name));
         const star = event.popup.getElement().querySelector('.star-station');
         if (star) star.addEventListener('click', () => toggleStar(Number(star.dataset.id), star));
         const button = event.popup.getElement().querySelector('.save-station');
@@ -1055,4 +1153,5 @@
         loadFavourites()
     ]).catch((error) => nearestMessage(error.message));
     </script>
+<script src="/static/js/map-tools.js"></script>
 {% endblock %}
