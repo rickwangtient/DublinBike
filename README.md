@@ -2,11 +2,11 @@
 
 A map of Dublin Bikes stations, cycle lanes, and parks. You can click the map to find stations near a point, pick a park to see stations beside it and lanes that cross it, and save a favourite station.
 
-This is a location-based services app for the CMPU module. It uses Django, PostGIS, and Leaflet, and it runs in Docker on your own computer.
+This is a location-based services app for the CMPU module. It uses Django, PostGIS, and Leaflet. It runs in Docker on your own computer for development, and the same stack runs on an Azure VM at https://20.250.99.120.sslip.io (see **Public site**).
 
 ## Features
 
-- 115 Dublin Bikes stations, shown as points. Green means 5 or more bikes are free, amber means 1 to 4, and red means none.
+- 115 Dublin Bikes stations, shown as points. Teal means 5 or more bikes are free, amber means 1 to 4, and red means none. Bike and free-stand numbers come from the live Dublin Bikes feed and the map refreshes them every minute without moving the view.
 - Cycle lanes from OpenStreetMap, shown as lines.
 - 60 named parks, shown as polygons.
 - Click the map to find stations within a chosen distance.
@@ -21,6 +21,10 @@ This is a location-based services app for the CMPU module. It uses Django, PostG
 - **Bus stops in every location search**: map tap, nearest to me and park search list the closest 5 stations and 5 bus stops (distance and routes).
 - Leaflet, Leaflet-Geoman, marker-cluster and Bootstrap are served from `static/vendor/`, not a CDN, and are precached for offline use.
 - The controls are split into three tabs, **Bikes**, **Transport** and **Places**, so only one group shows at a time. Search results replace the tabs with a short list and a **Back** button, and hide the busy layers until you go back.
+- **Availability heatmap** (Bikes tab, Live availability): hexagons coloured from red (few bikes) to teal (many), built by PostGIS (`ST_HexagonGrid`) from the current numbers. See `GET /api/stations/heatmap/`.
+- **Busiest times**: a bar chart of average bikes by hour of day (Dublin time) for one station (popup button) or the whole city, with a table for screen readers. A `recorder` service stores a snapshot of every station every 5 minutes; the chart says when collecting started, so a short history is obvious.
+- **Login throttling**: 5 failed logins for the same username and IP address in 15 minutes pause logging in for 15 minutes (HTTP 429, friendly message, a warning when 2 tries are left). A looser 20-per-IP limit stops password spraying.
+- **"Liffey" colour scheme**: deep teal primary with a copper accent, in light and dark mode, through CSS variables (`static/css/ui.css`). Every colour pair passes WCAG AA (axe).
 - On a phone the map is at the top. The site can be added to the home screen, and the last map data still opens if the network drops.
 
 ## Technology
@@ -154,22 +158,27 @@ flowchart LR
 
 ## Database
 
-All coordinates use SRID 4326, which is normal GPS latitude and longitude. Django creates a spatial index on each geometry column.
+PostGIS 16 (3.4) in Docker, locally (`compose.yaml`) and on the Azure VM (`compose.prod.yaml`, private to the Docker network). All geometry is stored in SRID 4326 (GPS longitude and latitude), with a GIST index on every geometry column (see the table above).
 
 | Table | Geometry | Main fields |
 |---|---|---|
-| `bikes_station` | Point `location` | `station_id`, `name`, `address`, `bike_stands`, `available_bikes` |
+| `bikes_station` | Point `location` | `station_id`, `name`, `address`, `bike_stands`, `available_bikes`, `available_stands`, `live_updated_at` |
+| `bikes_stationsnapshot` | none | `station` (foreign key), `taken_at`, `bikes`, `stands`; index on (`station`, `taken_at`), one row per station per run |
 | `bikes_cyclelane` | Line `path` | `name`, `lane_type` |
 | `bikes_park` | MultiPolygon `area` | `name` |
+| `bikes_busroute` / `bikes_busstop` / `bikes_busvehicle` | Line / Point / Point | route numbers, stop names, live bus positions |
 | `bikes_favouritestation` | none | `station` (foreign key), `nickname`, `notes`, `created_at` |
+| `bikes_userfavourite` | none | per-user starred stations (`user`, `station`) |
+| `dashboard_failedlogin` | none | failed logins (`username`, `ip`, `attempted_at`) for the throttle |
 
-The migration is `bikes/migrations/0001_initial.py`.
+How the spatial queries work:
 
-The three location searches are:
-
-- **Near a point:** `location__distance_lte` on stations, ordered by distance.
-- **Inside or beside a park:** `location__within` for stations inside the polygon, and `location__distance_lte` for stations within a set distance of the park edge.
-- **Crossing a park:** `path__intersects` on cycle lanes.
+- **Distances in metres.** Searches are transformed to EPSG:32629 (UTM zone 29N) and tested with `ST_DWithin`, because Django's `dwithin` on 4326 geometry only accepts degrees. Each one is first filtered with `&&` (bounding box) on the raw 4326 column so the GIST index is used, then `ST_DWithin` gives the exact answer (`within_metres` in `api/spatial.py`). Results are ordered by `ST_Distance` in the same projection.
+- **Inside or beside a park:** `ST_Within` for stations inside the polygon, the same metre search for stations near the edge.
+- **Crossing a park:** `ST_Intersects` on cycle lanes.
+- **Draw an area:** `ST_Buffer` in UTM metres, then `ST_Within` / `ST_Intersects`.
+- **Heatmap:** one SQL statement: `ST_Transform` to 32629, `ST_HexagonGrid` over `ST_Extent` of the stations, `ST_Intersects` to put each station in a hexagon, `GROUP BY` to sum bikes and stands, then `ST_Transform` back to 4326 and `ST_AsGeoJSON` (`api/trends.py`).
+- **Busiest times:** `ExtractHour` in the Europe/Dublin time zone with `Avg` over the snapshots.
 
 ## Screenshot
 
@@ -180,10 +189,10 @@ The three location searches are:
 On Azure the same Docker stack sits behind Caddy, so the map is `https://<vm-address>.sslip.io`. Postgres and pgAdmin are not opened. Ports 22, 80, and 443 are the ones that matter. After the demo, deallocate the VM so it stops using the student credit:
 
 ```bash
-az vm deallocate -g dublinbike -n dublinbike
+az vm deallocate -g dublinbike-rg -n dublinbike
 ```
 
-The VM is created in the Azure portal, then `deploy/setup_vm.sh` installs Docker on it and `compose.prod.yaml` starts the site. See `deploy/DEPLOY.md` for the steps.
+The live VM is `dublinbike` (Standard_B2als_v2, Switzerland North, resource group `dublinbike-rg`). The VM is created in the Azure portal, then `deploy/setup_vm.sh` installs Docker on it and `compose.prod.yaml` starts the site. See `deploy/DEPLOY.md` for the steps.
 
 ### Spatial endpoints (Part 4)
 
@@ -203,9 +212,26 @@ The VM is created in the Azure portal, then `deploy/setup_vm.sh` installs Docker
 
 **Index use.** Every `within_metres` search first filters with `&&` (bounding box) on the raw 4326 column so the GIST index is used, then `ST_DWithin` on the UTM transform for the exact metre test.
 
+### Live availability and trends (Part 5)
+
+| What | Request |
+|---|---|
+| Hexagon heatmap of current availability | `GET /api/stations/heatmap/?cell=300` (`cell` = hexagon edge in metres, 150-1500; 400 otherwise). Each feature has `stations`, `bikes`, `free_stands`, `stands`, `share` (bikes / (bikes + free stands)); the collection has `cell_m` and `updated_at`. |
+| City-wide busiest times | `GET /api/stations/busiest/` |
+| One station's busiest times | `GET /api/stations/<id>/busiest/` |
+
+The busiest-times answer has `hours` (24 rows of `hour`, `avg_bikes`, `avg_stands`, `samples`, Dublin time), `collecting_since`, `last_snapshot`, `runs`, `days`, `hours_with_data`, and `busiest_hour` / `quietest_hour` (fewest / most bikes left, only once 3 or more hours have data). City-wide totals add up all stations in one run first, then average the runs in each hour. Stations in `/api/stations/` now also carry `available_stands` and `live_updated_at`.
+
+**Recorder.** `python manage.py record_bikes` reads the public GBFS `station_status.json` (no key), updates every station and stores one `StationSnapshot` per station. On the VM the `recorder` service in `compose.prod.yaml` runs `record_bikes --loop --interval 300` (every 5 minutes; a failed run is logged and retried next time), snapshots older than 90 days are deleted, and the web container plus `load_data` refresh the numbers once on every deploy (`--no-snapshot`).
+
+**Login throttle.** `dashboard/throttle.py` stores failures in the database (so both gunicorn workers share the count). Behind Caddy (`TRUST_PROXY_HEADERS=True`, production only) the client IP is the right-most `X-Forwarded-For` entry, which Caddy sets itself; anywhere else `REMOTE_ADDR` is used, so a client cannot choose its own IP.
+
+**Production settings.** `DEBUG` is off unless `DEBUG=True` is set (only `compose.yaml` does). There is no fallback `SECRET_KEY`: Django refuses to start without one. CORS allows any origin only in development; in production only origins listed in `CORS_ALLOWED_ORIGINS` (none by default, the site and API share one origin).
+
 ## Known limits
 
-- Bike counts in the map layer are from the last time `fetch_data.py` was run. Bike alerts refresh them from the live feed at most once a minute, and the area search uses whatever is stored.
+- Bike counts are at most about 5 minutes old (the recorder), and bike alerts refresh them at most once a minute. If the feed is down the last numbers stay.
+- Busiest times started collecting on 6 December 2026, so the averages are based on a few days at most and will change a lot. The heatmap shows current availability only, not history.
 - The walking route needs the free OSRM service. If it is down you get a straight-line estimate, which is shorter than the real walk.
 - Stop-to-route matching is spatial (a route line within 20 m of the stop), because the stop data has no stop-to-route table.
 - Dublin Bikes stations are on streets, so "stations inside a park" is usually empty. "Within 200 m of a park" is the useful search.

@@ -33,7 +33,7 @@ BBOX = '(53.325,-6.315,53.365,-6.225)'
 
 
 def save(name, features):
-    """Save  writes to one  geo.json and places caller. requested """
+    """Write `features` as a GeoJSON FeatureCollection to data/<name> and print how many were saved."""
     path = DATA_DIR / name
     path.write_text(json.dumps({'type': 'FeatureCollection', 'features': features}))
     print(f'  saved {len(features)} features to data/{name}')

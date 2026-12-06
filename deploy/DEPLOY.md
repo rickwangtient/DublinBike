@@ -14,16 +14,16 @@ Sign in at https://portal.azure.com with `C23349901@mytudublin.ie`. Check **Subs
 | Setting | Value |
 |---|---|
 | Subscription | Azure for Students |
-| Resource group | create new: `dublinbike` |
+| Resource group | create new: `dublinbike-rg` |
 | Virtual machine name | `dublinbike` |
-| Region | `North Europe` (Dublin). If the size is not offered, pick `West Europe`, `UK South`, or any region where Standard_B2s shows as available (student subscriptions are limited to a few regions, so use the region the dropdown lets you choose). |
+| Region | The live VM is in **Switzerland North** (the student subscription did not offer the size in North Europe). Any region where the size is available works. |
 | Availability options | No infrastructure redundancy required |
 | Security type | Standard |
 | Image | Ubuntu Server 24.04 LTS - x64 Gen2 |
-| Size | Standard_B2s (2 vCPU, 4 GiB). Use "See all sizes" if hidden. |
+| Size | Standard_B2als_v2 (2 vCPU, 4 GiB) on the live VM; Standard_B2s is similar. Use "See all sizes" if hidden. |
 | Authentication | SSH public key |
 | Username | `azureuser` |
-| SSH public key source | Generate new key pair (download the `.pem` when asked) or paste your own |
+| SSH public key source | Use existing public key: paste `~/.ssh/id_ed25519_dublinbike.pub` (make it once with `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_dublinbike`) |
 | Public inbound ports | Allow selected ports: SSH (22), HTTP (80), HTTPS (443) |
 
 Disks: Standard SSD, 30 GiB default is fine. Networking: leave defaults, but check **Public IP** is **Standard SKU / Static** if offered (Static keeps the address, so the sslip.io name never changes). Review + create > Create.
@@ -31,18 +31,19 @@ Disks: Standard SSD, 30 GiB default is fine. Networking: leave defaults, but che
 When it is deployed, open the VM and copy the **Public IP address**. Call it `IP` below.
 If you did not open 80/443 at creation: VM > Networking > Add inbound port rule > ports `80,443`, TCP, Allow. Do **not** add 5432 or 5050.
 
-On your Mac, protect the key:
+On your Mac, the private key must be readable only by you:
 ```bash
-chmod 600 ~/Downloads/dublinbike_key.pem     # use your key file name
+chmod 600 ~/.ssh/id_ed25519_dublinbike
+ssh -i ~/.ssh/id_ed25519_dublinbike azureuser@IP true   # the live VM: azureuser@20.250.99.120
 ```
 
 ## 2. Install Docker on the VM
 ```bash
-ssh -i ~/Downloads/dublinbike_key.pem azureuser@IP
+ssh -i ~/.ssh/id_ed25519_dublinbike azureuser@IP
 mkdir -p ~/DublinBike
 exit
-scp -i ~/Downloads/dublinbike_key.pem /Users/ricky/Documents/Labs/DublinBike/deploy/setup_vm.sh azureuser@IP:~/
-ssh -i ~/Downloads/dublinbike_key.pem azureuser@IP "bash ~/setup_vm.sh"
+scp -i ~/.ssh/id_ed25519_dublinbike /Users/ricky/Documents/Labs/DublinBike/deploy/setup_vm.sh azureuser@IP:~/
+ssh -i ~/.ssh/id_ed25519_dublinbike azureuser@IP "bash ~/setup_vm.sh"
 ```
 It installs Docker and the compose plugin, adds you to the `docker` group and adds a 2 GB swap file. The last line tells you to log out. The next `ssh` is a fresh login, so it takes effect.
 
@@ -52,7 +53,7 @@ From the Mac (data/ is included, the large GTFS zip and local-only folders are n
 ```bash
 cd /Users/ricky/Documents/Labs/DublinBike
 rsync -avz --delete \
-  -e "ssh -i ~/Downloads/dublinbike_key.pem" \
+  -e "ssh -i ~/.ssh/id_ed25519_dublinbike" \
   --exclude '.git' --exclude '.venv' --exclude 'venv' --exclude '__pycache__' \
   --exclude '.env' --exclude 'staticfiles' --exclude 'data/*.zip' --exclude '.DS_Store' \
   ./ azureuser@IP:~/DublinBike/
@@ -61,7 +62,7 @@ rsync -avz --delete \
 
 ## 4. Create `.env` on the VM
 ```bash
-ssh -i ~/Downloads/dublinbike_key.pem azureuser@IP
+ssh -i ~/.ssh/id_ed25519_dublinbike azureuser@IP
 cd ~/DublinBike
 cp .env.prod.example .env
 nano .env
@@ -118,7 +119,7 @@ nc -vz -w 3 IP 5050
 ## Optional: pgAdmin through an SSH tunnel
 ```bash
 docker compose -f compose.prod.yaml --profile tools up -d pgadmin   # on the VM
-ssh -i ~/Downloads/dublinbike_key.pem -L 5050:127.0.0.1:5050 azureuser@IP   # on the Mac, then open http://localhost:5050
+ssh -i ~/.ssh/id_ed25519_dublinbike -L 5050:127.0.0.1:5050 azureuser@IP   # on the Mac, then open http://localhost:5050
 ```
 pgAdmin is bound to the VM's 127.0.0.1 only. Stop it afterwards: `docker compose -f compose.prod.yaml stop pgadmin`.
 
@@ -126,6 +127,7 @@ pgAdmin is bound to the VM's 127.0.0.1 only. Stop it afterwards: `docker compose
 ```bash
 docker compose -f compose.prod.yaml ps
 docker compose -f compose.prod.yaml logs --tail 100 web
+docker compose -f compose.prod.yaml logs --tail 20 recorder   # one line every 5 minutes: updated N stations, N snapshots
 docker compose -f compose.prod.yaml restart web
 docker compose -f compose.prod.yaml down            # stops containers, keeps data volumes
 docker compose -f compose.prod.yaml down -v         # DANGER: also deletes the database
@@ -134,8 +136,8 @@ Containers use `restart: unless-stopped`, so they come back by themselves after 
 Caution: a stopped-and-started VM can get a different public IP unless it is Static. If the IP changes, update the three lines in `.env` and run `up -d` again, and the sslip.io address changes with it.
 
 ## After the demo (8 December): stop the billing
-In the portal: **Virtual machines > dublinbike > Stop**. Wait until the status says **Stopped (deallocated)**. A plain shutdown from inside Ubuntu does *not* deallocate it and keeps charging compute. Confirm in the portal Overview.
-The disk and public IP still cost a little. To remove everything and stop all charges, delete the `dublinbike` resource group.
+In the portal: **Virtual machines > dublinbike > Stop** (or `az vm deallocate -g dublinbike-rg -n dublinbike`). Wait until the status says **Stopped (deallocated)**. A plain shutdown from inside Ubuntu does *not* deallocate it and keeps charging compute. Confirm in the portal Overview.
+The disk and public IP still cost a little. To remove everything and stop all charges, delete the `dublinbike-rg` resource group.
 
 
 ## Demo login (Part 3)
@@ -144,4 +146,4 @@ The map is public. Logging in only adds "My favourites" (a star on station popup
 To give the marker a ready-made account, set `DEMO_USER` and `DEMO_PASSWORD` in the VM's `.env` (see `.env.prod.example`), then `docker compose -f compose.prod.yaml up -d`.
 The web container runs `python manage.py create_demo_user` at start-up: it creates the user, or resets its password, and skips if either value is empty. No password is stored in git.
 Cookies are HTTPS-only on the VM because `compose.prod.yaml` sets `SECURE_COOKIES=True` (session and CSRF cookies both follow it).
-The service worker never caches `/accounts/`, `/api/me/` or `/api/my-favourites/`. After this update, `dublin-bike-v3` replaces `v2` on the first visit.
+The service worker never caches `/accounts/`, `/api/me/` or `/api/my-favourites/`. The current cache is `dublin-bike-v7`; a new version replaces the old one on the first visit.
