@@ -4,6 +4,34 @@ A map of Dublin Bikes stations, cycle lanes, and parks. You can click the map to
 
 This is a location-based services app for the CMPU module. It uses Django, PostGIS, and Leaflet. It runs in Docker on your own computer for development, and the same stack runs on an Azure VM at https://20.250.99.120.sslip.io (see **Public site**).
 
+## Screenshots
+
+Taken from the local site (http://localhost:8000). The public site is the same page.
+
+Purple dots are live Dublin Bus positions. The page asks `/api/bus-vehicles/` every 60 seconds. Django calls the NTA at most once a minute, and the key stays on the server. The timer is in [Live bus refresh](#live-bus-refresh-every-60-seconds).
+
+![Live Dublin Bus positions as purple dots on the map](docs/site-live-buses.jpg)
+
+A tap near the centre says how many live buses are nearby. This one counted 38.
+
+![Map tap whose status line counts 38 live buses](docs/site-live-buses-count.jpg)
+
+The map opens on Dublin, with stations, cycle lanes, bus routes and parks.
+
+![Dublin Bike map with the station panel, cycle lanes, bus routes and parks](docs/site-home.jpg)
+
+A tap near O'Connell Street lists the closest stations and bus stops, and draws the search circle.
+
+![Nearby search showing stations and bus stops around a map tap](docs/site-nearby.jpg)
+
+The availability heatmap colours hexagons from red (few bikes) to teal (many).
+
+![Availability heatmap over central Dublin](docs/site-heatmap.jpg)
+
+On a phone the map is on top and the controls sit in a bottom sheet.
+
+![Phone layout with the map above a collapsed controls sheet](docs/site-phone.jpg)
+
 ## Features
 
 - 115 Dublin Bikes stations, shown as points. Teal means 5 or more bikes are free, amber means 1 to 4, and red means none. Bike and free-stand numbers come from the live Dublin Bikes feed. The map loads them when the page opens. A recorder on the server stores a snapshot every 5 minutes.
@@ -306,34 +334,6 @@ How the spatial queries work:
 - **Draw an area:** `ST_Buffer` in UTM metres, then `ST_Within` / `ST_Intersects`.
 - **Heatmap:** one SQL statement: `ST_Transform` to 32629, `ST_HexagonGrid` over `ST_Extent` of the stations, `ST_Intersects` to put each station in a hexagon, `GROUP BY` to sum bikes and stands, then `ST_Transform` back to 4326 and `ST_AsGeoJSON` (`api/trends.py`).
 - **Busiest times:** `ExtractHour` in the Europe/Dublin time zone with `Avg` over the snapshots.
-
-## Screenshots
-
-Taken from the local site (http://localhost:8000). The public site is the same page.
-
-The map opens on Dublin, with stations, cycle lanes, bus routes and parks.
-
-![Dublin Bike map with the station panel, cycle lanes, bus routes and parks](docs/site-home.jpg)
-
-A tap near O'Connell Street lists the closest stations and bus stops, and draws the search circle.
-
-![Nearby search showing stations and bus stops around a map tap](docs/site-nearby.jpg)
-
-The availability heatmap colours hexagons from red (few bikes) to teal (many).
-
-![Availability heatmap over central Dublin](docs/site-heatmap.jpg)
-
-On a phone the map is on top and the controls sit in a bottom sheet.
-
-![Phone layout with the map above a collapsed controls sheet](docs/site-phone.jpg)
-
-Purple dots are live Dublin Bus positions. The page asks again every 60 seconds (Transport tab, Live buses on).
-
-![Live Dublin Bus positions as purple dots on the map](docs/site-live-buses.jpg)
-
-A tap near the centre says how many live buses are nearby. This one counted 38.
-
-![Map tap whose status line counts 38 live buses](docs/site-live-buses-count.jpg)
 
 ## Public site
 
