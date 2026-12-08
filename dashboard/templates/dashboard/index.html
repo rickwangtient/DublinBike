@@ -794,21 +794,8 @@
         const stamps = features.map((f) => f.properties.live_updated_at).filter(Boolean).sort();
         if (!stamps.length) { el.textContent = 'Bike numbers are from the saved data file (no live update yet).'; return; }
         const time = new Date(stamps[stamps.length - 1]).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' });
-        el.textContent = `Bike numbers updated ${time} (Dublin time) from the live feed. The map refreshes every minute.`;
+        el.textContent = `Bike numbers updated ${time} (Dublin time) from the live feed.`;
     }
-
-    // Part 5. Refresh the station markers every 60 s from /api/stations/ (the recorder keeps the database
-    // fresh every 5 minutes). The map view, the results view and any open popup are left alone.
-    async function refreshStations() {
-        if (document.hidden || resultsMode) return;
-        let popupOpen = false;
-        stationsLayer.eachLayer((layer) => { if (layer.isPopupOpen && layer.isPopupOpen()) popupOpen = true; });
-        if (popupOpen) return;
-        await loadStations();
-        if (window.refreshHeatmap) window.refreshHeatmap();
-    }
-    setInterval(() => { refreshStations().catch(() => {}); }, 60000);
-    window.refreshStations = refreshStations;
 
     async function loadFavourites() {
         const data = await fetchJson('/api/favourites/');
