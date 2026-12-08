@@ -6,7 +6,7 @@ This is a location-based services app for the CMPU module. It uses Django, PostG
 
 ## Features
 
-- 115 Dublin Bikes stations, shown as points. Teal means 5 or more bikes are free, amber means 1 to 4, and red means none. Bike and free-stand numbers come from the live Dublin Bikes feed and the map refreshes them every minute without moving the view.
+- 115 Dublin Bikes stations, shown as points. Teal means 5 or more bikes are free, amber means 1 to 4, and red means none. Bike and free-stand numbers come from the live Dublin Bikes feed. The map loads them when the page opens. A recorder on the server stores a snapshot every 5 minutes.
 - Cycle lanes from OpenStreetMap, shown as lines.
 - 60 named parks, shown as polygons.
 - Click the map to find stations within a chosen distance.
@@ -14,7 +14,7 @@ This is a location-based services app for the CMPU module. It uses Django, PostG
 - Pick a park to find stations within 200 metres, and the lane segments that cross the park.
 - Save, edit, and delete a favourite station.
 - 116 Dublin Bus routes and 4339 stops. Stops group together as you zoom out. Type a route number to show only that line.
-- Live Dublin Bus positions, refreshed about once a minute from the NTA feed through Django.
+- Live Dublin Bus positions (purple dots) refresh every 60 seconds: the page calls `/api/bus-vehicles/` on that interval, and Django calls the NTA at most once per minute.
 - **Draw an area** (Places tab): draw a polygon, a circle or a corridor (with an optional buffer) and get the stations, bikes, free stands, bus stops, bus routes and parks inside it, counted by PostGIS. See `POST /api/area-search/`.
 - **Bike alerts** (Bikes tab, opt in): watch your GPS position (or the map centre) and get an in-app alert, plus an optional system notification, when you reach a station or a station nearby (or a favourite) drops below a number of bikes. Bike counts come from the live Dublin Bikes feed. Stop turns it off. See `GET /api/stations/geofence/`.
 - **Walking route and time** to any station from the results list or a station popup, drawn on the map (OSRM foot profile, no key; falls back to a straight line at 5 km/h).
@@ -156,6 +156,133 @@ flowchart LR
 
 `compose.yaml` puts the three containers on one Docker network. The web container reaches the database at the host name `db`. Passwords come from `.env` and are not written in the code.
 
+On the public site, Caddy receives HTTPS and sends everything except `/static/` to Django:
+
+```caddy
+handle /static/* {
+    uri strip_prefix /static
+    root * /srv/static
+    file_server
+}
+handle {
+    reverse_proxy web:8000
+}
+```
+
+That is `Caddyfile`. The browser never talks to PostGIS, the NTA, or OSRM.
+
+## Where each feature happens
+
+Every search follows the same path: a click in the page calls a URL, Django REST Framework runs a view, the view asks PostGIS, and the serializer returns GeoJSON that Leaflet draws.
+
+| What you do | Page | URL | View | What PostGIS does |
+|---|---|---|---|---|
+| Open the map | `loadStations` in `dashboard/templates/dashboard/index.html` | `GET /api/stations/` | `StationViewSet` | all station points |
+| Click the map | `map.on('click')` calls `searchNearby` | `GET /api/stations/nearby/` | `StationViewSet.nearby` | `within_metres` (`ST_DWithin`) |
+| Same click, bus stops | `searchNearby` | `GET /api/bus-stops/nearby/?limit=5` | `BusStopViewSet.nearby` | `within_metres` |
+| Same click, routes and live buses | `searchNearby` | `GET /api/bus-routes/near/` and `GET /api/bus-vehicles/nearby/` | `BusRouteViewSet.near`, `BusVehicleViewSet.nearby` | `within_metres` |
+| Show a park | `searchPark` | `GET /api/stations/near_park/` and `GET /api/lanes/through_park/` | `near_park`, `through_park` | metres from the edge; `ST_Intersects` |
+| Stations inside a park | the API (usually empty) | `GET /api/stations/in_park/` | `in_park` | `location__within` (`ST_Within`) |
+| Draw an area | `searchArea` in `static/js/map-tools.js` | `POST /api/area-search/` | `area_search` | `ST_Buffer`, then `ST_Within` / `ST_Intersects` |
+| Walking route | `walkToStation` in `static/js/map-tools.js` | `GET /api/route/` | `walking_route` | OSRM, or a straight line |
+| Bike alerts | `checkFence` in `static/js/map-tools.js` | `GET /api/stations/geofence/` | `geofence` | `within_metres` |
+| Heatmap | `loadHeatmap` in `static/js/insights.js` | `GET /api/stations/heatmap/` | `StationViewSet.heatmap` | `ST_HexagonGrid` in `api/trends.py` |
+| Busiest times | `showBusiest` in `static/js/insights.js` | `GET /api/stations/busiest/` or `/api/stations/<id>/busiest/` | `city_busiest`, `busiest` | hour averages over `StationSnapshot` |
+| Live buses | `loadLiveBuses`, then every 60 s | `GET /api/bus-vehicles/` | `BusVehicleViewSet.get_queryset` | `refresh_vehicles` calls the NTA, then reads `BusVehicle` |
+| Favourites | the notes form | `POST/PUT/DELETE /api/favourites/` | `FavouriteStationViewSet` | a normal table, no geometry |
+| Star a station | the popup, after login | `POST/DELETE /api/my-favourites/` | `MyFavouriteViewSet` | one row per user and station |
+
+The routes are registered in `api/urls.py`. `DefaultRouter` builds `/api/stations/`, `/api/lanes/`, `/api/parks/`, `/api/bus-routes/`, `/api/bus-stops/`, `/api/bus-vehicles/`, `/api/favourites/` and `/api/my-favourites/`. `area-search/` and `route/` are written by hand.
+
+A map click starts here:
+
+```javascript
+map.on('click', async (event) => {
+    if (map.pm && map.pm.globalDrawModeEnabled()) return;  // a corner of a drawn area, not a search
+    await searchNearby(event.latlng.lat, event.latlng.lng);
+});
+```
+
+`searchNearby` asks for stations, the five closest stops, nearby routes and live buses at once, then draws the orange result markers and the list:
+
+```javascript
+const [data, stops, routes, buses] = await Promise.all([
+    fetchJson(`/api/stations/nearby/?lat=${lat}&lng=${lng}&distance=${km}&min_bikes=${minBikes()}`),
+    fetchJson(`/api/bus-stops/nearby/?lat=${lat}&lng=${lng}&distance=${km}&limit=5`),
+    fetchJson(`/api/bus-routes/near/?lat=${lat}&lng=${lng}&distance=${km}`),
+    fetchJson(`/api/bus-vehicles/nearby/?lat=${lat}&lng=${lng}&distance=${km}`)
+]);
+resultStations.addData(data);
+showStationList(data.features, 5);
+```
+
+`StationViewSet.nearby` turns the kilometres into metres and calls the shared spatial helper. The serializer (`StationSerializer` in `api/serializers.py`) turns the rows into GeoJSON, which is why the page reads `data.features`:
+
+```python
+stations = within_metres(self.get_queryset(), 'location', point, distance_km * 1000)
+return Response(self.get_serializer(stations, many=True).data)
+```
+
+`within_metres` in `api/views.py` is the metre search used by nearby stations, stops, buses and the geofence. It uses the GIST index first, then measures in UTM zone 29N:
+
+```python
+queryset = queryset.filter(**{f'{field}__bboverlaps': index_friendly_box(geometry, metres)})
+return queryset.annotate(**{alias: Transform(field, NEARBY_SRID)}).filter(
+    **{f'{alias}__dwithin': (projected, D(m=metres))}
+).annotate(distance=Distance(field, geometry)).order_by('distance')
+```
+
+Park search uses two different lookups. Inside the polygon is `location__within`. Beside the park is the same metre helper. A lane crossing the park is `path__intersects`.
+
+Drawing an area posts the shape. A point with a buffer is a circle, a line with a buffer is a corridor:
+
+```python
+area = buffered_area(geometry, buffer_m)
+stations = Station.objects.filter(location__within=area)
+stops = BusStop.objects.filter(location__within=area)
+parks = Park.objects.filter(area__intersects=area)
+routes = BusRoute.objects.filter(path__intersects=area)
+```
+
+The walking button calls `/api/route/`. `walking_route` tries OSRM and, if that fails, draws two points:
+
+```python
+result = osrm_walk(start, end) or straight_line_walk(start, end, straight)
+```
+
+`osrm_walk` in `api/spatial.py` calls `routing.openstreetmap.de` with the foot profile and no key. The page draws a solid line when `source` is `osrm` and a dashed line for `straight_line`.
+
+### Live bus refresh (every 60 seconds)
+
+Station markers load when the page opens. They do not poll. Live buses have their own timer.
+
+The page interval is 60000 ms in `loadLiveBuses` (`dashboard/templates/dashboard/index.html`). That function fetches `/api/bus-vehicles/` and draws the purple dots (`#7c3aed`). The browser never calls the NTA.
+
+```javascript
+async function loadLiveBuses() {
+    const data = await fetchJson('/api/bus-vehicles/');
+    liveBusesLayer.clearLayers();
+    liveBusesLayer.addData(data);
+}
+setInterval(() => {
+    loadLiveBuses().catch(() => {});
+}, 60000);
+```
+
+Opening `/api/bus-vehicles/` runs `refresh_vehicles` from `BusVehicleViewSet.get_queryset` (`api/views.py`). The server refuses to call the NTA again until 60 seconds have passed since the last stored update. It keeps buses inside greater Dublin whose route number is one we loaded, and stores the points in `BusVehicle`. The key stays on the server.
+
+```python
+latest = BusVehicle.objects.aggregate(latest=Max('updated_at'))['latest']
+if latest and timezone.now() - latest < timedelta(seconds=60):
+    return
+```
+
+`record_bikes` is a different timer. The recorder stores bike snapshots every 300 seconds (`record_bikes --loop --interval 300`). It does not refresh buses. The heatmap (`hex_heatmap` in `api/trends.py`) uses the current station numbers. The busiest-times chart (`busiest_by_hour`) uses the snapshots.
+
+Login throttling is `dashboard/throttle.py`, called from `LoginForm.clean` before the password is checked. Five failures for the same username and IP in 15 minutes pause login. The password is never stored.
+
+The phone layout and the installable app are the Django page, not a second app. `dashboard/views.py` serves `/manifest.webmanifest` and `/sw.js` from `static/pwa/`. The service worker caches the shell so the last map still opens offline. Map tiles still come from OpenStreetMap. `cordova/` is a thin Android wrapper that opens the same HTTPS site.
+
 ## Database
 
 PostGIS 16 (3.4) in Docker, locally (`compose.yaml`) and on the Azure VM (`compose.prod.yaml`, private to the Docker network). All geometry is stored in SRID 4326 (GPS longitude and latitude), with a GIST index on every geometry column (see the table above).
@@ -180,9 +307,33 @@ How the spatial queries work:
 - **Heatmap:** one SQL statement: `ST_Transform` to 32629, `ST_HexagonGrid` over `ST_Extent` of the stations, `ST_Intersects` to put each station in a hexagon, `GROUP BY` to sum bikes and stands, then `ST_Transform` back to 4326 and `ST_AsGeoJSON` (`api/trends.py`).
 - **Busiest times:** `ExtractHour` in the Europe/Dublin time zone with `Avg` over the snapshots.
 
-## Screenshot
+## Screenshots
 
-![Dublin Bike map showing stations, cycle lanes, and parks](docs/map.png)
+Taken from the local site (http://localhost:8000). The public site is the same page.
+
+The map opens on Dublin, with stations, cycle lanes, bus routes and parks.
+
+![Dublin Bike map with the station panel, cycle lanes, bus routes and parks](docs/site-home.jpg)
+
+A tap near O'Connell Street lists the closest stations and bus stops, and draws the search circle.
+
+![Nearby search showing stations and bus stops around a map tap](docs/site-nearby.jpg)
+
+The availability heatmap colours hexagons from red (few bikes) to teal (many).
+
+![Availability heatmap over central Dublin](docs/site-heatmap.jpg)
+
+On a phone the map is on top and the controls sit in a bottom sheet.
+
+![Phone layout with the map above a collapsed controls sheet](docs/site-phone.jpg)
+
+Purple dots are live Dublin Bus positions. The page asks again every 60 seconds (Transport tab, Live buses on).
+
+![Live Dublin Bus positions as purple dots on the map](docs/site-live-buses.jpg)
+
+A tap near the centre says how many live buses are nearby. This one counted 38.
+
+![Map tap whose status line counts 38 live buses](docs/site-live-buses-count.jpg)
 
 ## Public site
 
